@@ -1,0 +1,12 @@
+services:
+  radon-chain:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: radon-chain:1.0.0
+    container_name: radon-chain
+    ports:
+      - "8096:8096"
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Tokyo

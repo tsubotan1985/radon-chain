@@ -1,0 +1,81 @@
+{
+  "_source": "半減期・分岐比・放出線は ENSDF / NNDC (2026年時点の慣用値)。表示用途の近似値を含む。",
+  "_notes": "beta_max_kev はβ連続スペクトル表示用の代表端点(近似)。alpha_lines / gamma_lines の intensity は1壊変あたりの放出割合。",
+  "chains": {
+    "rn222": {
+      "label": "ラドン Rn-222（ウラン系列）",
+      "gas": "Rn-222",
+      "members": ["Rn-222", "Po-218", "Pb-214", "Bi-214", "Po-214", "Pb-210", "Bi-210", "Po-210", "Pb-206"],
+      "equilibrium_A0": {"Rn-222": 10000, "Po-218": 10000, "Pb-214": 10000, "Bi-214": 10000, "Po-214": 10000}
+    },
+    "rn220": {
+      "label": "トロン Rn-220（トリウム系列）",
+      "gas": "Rn-220",
+      "members": ["Rn-220", "Po-216", "Pb-212", "Bi-212", "Po-212", "Tl-208", "Pb-208"],
+      "equilibrium_A0": {"Rn-220": 10000, "Po-216": 10000, "Pb-212": 10000, "Bi-212": 10000, "Po-212": 6406, "Tl-208": 3594}
+    },
+    "rn219": {
+      "label": "アクチノン Rn-219（アクチニウム系列）",
+      "gas": "Rn-219",
+      "members": ["Rn-219", "Po-215", "Pb-211", "Bi-211", "Po-211", "Tl-207", "Pb-207"],
+      "equilibrium_A0": {"Rn-219": 10000, "Po-215": 10000, "Pb-211": 10000, "Bi-211": 10000, "Tl-207": 9972, "Po-211": 28}
+    }
+  },
+  "nuclides": {
+    "Rn-222": {"half_life_s": 330350.0, "daughters": [{"nuclide": "Po-218", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[5489, 0.999]], "beta_max_kev": null, "gamma_lines": []},
+    "Po-218": {"half_life_s": 185.9, "daughters": [{"nuclide": "Pb-214", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[6002, 0.9998]], "beta_max_kev": null, "gamma_lines": []},
+    "Pb-214": {"half_life_s": 1608.0, "daughters": [{"nuclide": "Bi-214", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 1018.0,
+      "gamma_lines": [[295.2, 0.193], [351.9, 0.376]]},
+    "Bi-214": {"half_life_s": 1194.0, "daughters": [{"nuclide": "Po-214", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 3270.0,
+      "gamma_lines": [[609.3, 0.461], [768.4, 0.053], [1120.3, 0.150], [1238.1, 0.061], [1377.7, 0.046], [1764.5, 0.158], [2204.2, 0.051]]},
+    "Po-214": {"half_life_s": 1.643e-4, "daughters": [{"nuclide": "Pb-210", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[7687, 1.0]], "beta_max_kev": null, "gamma_lines": []},
+    "Pb-210": {"half_life_s": 7.0025e8, "daughters": [{"nuclide": "Bi-210", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 64.0, "gamma_lines": [[46.5, 0.0425]]},
+    "Bi-210": {"half_life_s": 433037.0, "daughters": [{"nuclide": "Po-210", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 1162.0, "gamma_lines": []},
+    "Po-210": {"half_life_s": 1.19556e7, "daughters": [{"nuclide": "Pb-206", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[5304, 1.0]], "beta_max_kev": null, "gamma_lines": []},
+    "Pb-206": {"half_life_s": null, "daughters": [], "decay_mode": "stable", "alpha_lines": [], "beta_max_kev": null, "gamma_lines": []},
+
+    "Rn-220": {"half_life_s": 55.6, "daughters": [{"nuclide": "Po-216", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[5747, 0.999]], "beta_max_kev": null, "gamma_lines": []},
+    "Po-216": {"half_life_s": 0.145, "daughters": [{"nuclide": "Pb-212", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[6778, 1.0]], "beta_max_kev": null, "gamma_lines": []},
+    "Pb-212": {"half_life_s": 38304.0, "daughters": [{"nuclide": "Bi-212", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 573.0,
+      "gamma_lines": [[238.6, 0.436], [300.0, 0.032]]},
+    "Bi-212": {"half_life_s": 3633.0,
+      "daughters": [{"nuclide": "Po-212", "branch": 0.6406}, {"nuclide": "Tl-208", "branch": 0.3594}],
+      "decay_mode": "mixed",
+      "alpha_lines": [[6051, 0.2513], [6090, 0.1016]], "beta_max_kev": 2250.0,
+      "gamma_lines": [[727.3, 0.066]]},
+    "Po-212": {"half_life_s": 2.99e-7, "daughters": [{"nuclide": "Pb-208", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[8785, 1.0]], "beta_max_kev": null, "gamma_lines": []},
+    "Tl-208": {"half_life_s": 183.2, "daughters": [{"nuclide": "Pb-208", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 1795.0,
+      "gamma_lines": [[277.4, 0.069], [510.7, 0.226], [583.2, 0.845], [2614.5, 0.9975]]},
+    "Pb-208": {"half_life_s": null, "daughters": [], "decay_mode": "stable", "alpha_lines": [], "beta_max_kev": null, "gamma_lines": []},
+
+    "Rn-219": {"half_life_s": 3.96, "daughters": [{"nuclide": "Po-215", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[6819, 0.794], [6552, 0.129]], "beta_max_kev": null, "gamma_lines": [[271.2, 0.104], [401.8, 0.064]]},
+    "Po-215": {"half_life_s": 1.781e-3, "daughters": [{"nuclide": "Pb-211", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[7386, 0.9999]], "beta_max_kev": null, "gamma_lines": []},
+    "Pb-211": {"half_life_s": 2166.0, "daughters": [{"nuclide": "Bi-211", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 1367.0, "gamma_lines": []},
+    "Bi-211": {"half_life_s": 128.4,
+      "daughters": [{"nuclide": "Tl-207", "branch": 0.99724}, {"nuclide": "Po-211", "branch": 0.00276}],
+      "decay_mode": "mixed",
+      "alpha_lines": [[6623, 0.839], [6279, 0.160]], "beta_max_kev": 574.0,
+      "gamma_lines": [[351.1, 0.128]]},
+    "Po-211": {"half_life_s": 0.516, "daughters": [{"nuclide": "Pb-207", "branch": 1.0}], "decay_mode": "alpha",
+      "alpha_lines": [[7451, 0.993]], "beta_max_kev": null, "gamma_lines": []},
+    "Tl-207": {"half_life_s": 286.2, "daughters": [{"nuclide": "Pb-207", "branch": 1.0}], "decay_mode": "beta",
+      "alpha_lines": [], "beta_max_kev": 1423.0, "gamma_lines": []},
+    "Pb-207": {"half_life_s": null, "daughters": [], "decay_mode": "stable", "alpha_lines": [], "beta_max_kev": null, "gamma_lines": []}
+  }
+}

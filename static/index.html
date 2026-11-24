@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>壊変系列ビューア RadonChain</title>
+<meta name="description" content="ラドン・トロン壊変系列の時間発展、エネルギースペクトル、壊変図式を可視化するオフラインWebアプリ。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1017'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%233ddbc4'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%233ddbc4' stroke-opacity='.45' stroke-width='1.5'/%3E%3C/svg%3E">
+<script>
+  // 初期配色（既定=ライト）。localStorage の選択を先に反映してちらつきを防ぐ。
+  try{
+    var saved = localStorage.getItem('rc-theme');
+    document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
+  }catch(e){ document.documentElement.dataset.theme = 'light'; }
+</script>
+<style>
+  :root{
+    --bg:#070a0f;
+    --panel:#0f1620;
+    --panel-2:#0c121a;
+    --panel-3:#121b26;
+    --border:#1b2634;
+    --border-2:#263647;
+    --text:#e9eff7;
+    --text-2:#c3cfdd;
+    --muted:#8d9db1;
+    --dim:#5d6d81;
+    --accent:#3ddbc4;
+    --accent-2:#2bb8a4;
+    --accent-soft:rgba(61,219,196,.12);
+    --alpha:#ff6b6b;
+    --beta:#5aa2ff;
+    --mix:#ffab5e;
+    --gamma:#4ade80;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 12px 32px -18px rgba(0,0,0,.9);
+    --r-sm:8px;
+    --r-md:12px;
+    --r-lg:16px;
+    --mono:"SF Mono", ui-monospace, "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    --sans:"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  /* ---------------------------------------------------------------- ライトテーマ */
+  html[data-theme="light"]{
+    --bg:#f4f6f9;
+    --panel:#ffffff;
+    --panel-2:#f1f4f8;
+    --panel-3:#e8eef5;
+    --border:#dce3ec;
+    --border-2:#c6d2e0;
+    --text:#16202c;
+    --text-2:#2f3d4d;
+    --muted:#4d5d70;
+    --dim:#63738a;
+    --accent:#0a7f6f;
+    --accent-2:#086b5e;
+    --accent-soft:rgba(15,156,136,.10);
+    --alpha:#d64545;
+    --beta:#2f6fd0;
+    --mix:#c07728;
+    --gamma:#1f8f4d;
+    --shadow:0 1px 2px rgba(23,38,58,.06), 0 10px 28px -18px rgba(23,38,58,.35);
+  }
+  html[data-theme="light"] body{
+    background:
+      radial-gradient(1200px 600px at 78% -10%, rgba(15,156,136,.07), transparent 60%),
+      radial-gradient(900px 500px at 8% 0%, rgba(47,111,208,.05), transparent 55%),
+      var(--bg);
+  }
+  html[data-theme="light"] .topbar{
+    background:linear-gradient(180deg, rgba(255,255,255,.94), rgba(248,250,252,.86));
+    box-shadow:0 1px 0 rgba(23,38,58,.06);
+  }
+  html[data-theme="light"] .brand-mark{
+    background:linear-gradient(145deg, #d8f3ee, #c7e6f2); color:#0b7d6c;
+  }
+  html[data-theme="light"] ::-webkit-scrollbar-thumb{background:#c6d2e0;border-color:var(--bg)}
+  html[data-theme="light"] ::-webkit-scrollbar-thumb:hover{background:#a9b9cc}
+  html[data-theme="light"] thead th{background:#eef2f7}
+  html[data-theme="light"] .seg button:hover{background:rgba(23,38,58,.045)}
+  html[data-theme="light"] .seg button.on{
+    box-shadow:0 1px 0 rgba(255,255,255,.9) inset, 0 2px 6px -3px rgba(23,38,58,.45);
+  }
+  html[data-theme="light"] ::selection{background:rgba(15,156,136,.22)}
+  /* ダーク前提の半透明白（区切り線・チップ背景）をライトでは淡い墨色へ */
+  html[data-theme="light"] .tab:hover{background:rgba(23,38,58,.05)}
+  html[data-theme="light"] .tab.active{box-shadow:0 1px 0 rgba(255,255,255,.9) inset, 0 1px 6px rgba(23,38,58,.14)}
+  html[data-theme="light"] .ctl-group{border-bottom-color:rgba(23,38,58,.10)}
+  html[data-theme="light"] .toggle:hover{background:rgba(23,38,58,.04)}
+  html[data-theme="light"] .legend{border-top-color:rgba(23,38,58,.10)}
+  html[data-theme="light"] .chip{background:rgba(23,38,58,.035)}
+  html[data-theme="light"] .chip:hover{background:rgba(23,38,58,.07)}
+  html[data-theme="light"] .chip .vl{color:#3f4d5e}
+  html[data-theme="light"] .note{border-top-color:rgba(23,38,58,.10)}
+  html[data-theme="light"] tbody td{border-bottom-color:rgba(23,38,58,.08)}
+  html[data-theme="light"] tbody tr:hover td{background:rgba(23,38,58,.045)}
+  html[data-theme="light"] .brand-mark{box-shadow:none}
+  html[data-theme="light"] .topbar .tabs .tab{color:var(--muted)}
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:
+      radial-gradient(1200px 600px at 78% -10%, rgba(61,219,196,.07), transparent 60%),
+      radial-gradient(900px 500px at 8% 0%, rgba(90,162,255,.06), transparent 55%),
+      var(--bg);
+    color:var(--text); font-family:var(--sans); font-size:13.5px; line-height:1.65;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  button, input, select{font-family:inherit; font-size:inherit; color:inherit}
+  button{cursor:pointer}
+  ::selection{background:rgba(61,219,196,.3)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#1d2937;border-radius:8px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-thumb:hover{background:#2b3d50}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* ---------------------------------------------------------------- header */
+  .topbar{
+    height:64px; display:flex; align-items:center; justify-content:space-between;
+    padding:0 22px; border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg, rgba(12,18,26,.92), rgba(10,15,22,.78));
+    backdrop-filter:blur(14px); position:sticky; top:0; z-index:40;
+  }
+  .brand{display:flex;align-items:center;gap:13px;min-width:0}
+  .theme-btn{
+    display:flex; align-items:center; gap:7px; height:32px; padding:0 11px;
+    border:1px solid var(--border-2); background:var(--panel-2); color:var(--text-2);
+    border-radius:8px; font-size:11.5px; letter-spacing:.02em;
+  }
+  .theme-btn:hover{border-color:var(--accent-2); color:var(--accent-2)}
+  .theme-btn .ico{font-size:13px; line-height:1}
+  .brand-mark{
+    width:34px;height:34px;border-radius:10px;flex:none;
+    background:linear-gradient(145deg, #123c3a, #0c1a22);
+    border:1px solid rgba(61,219,196,.35);
+    display:grid;place-items:center; font-family:var(--mono); font-size:12px; font-weight:600;
+    color:var(--accent); letter-spacing:.02em;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 0 22px -6px rgba(61,219,196,.5);
+  }
+  .brand h1{font-size:15.5px; font-weight:600; margin:0; letter-spacing:.01em; white-space:nowrap}
+  .brand h1 span{color:var(--accent); font-family:var(--mono); font-weight:500; font-size:13px; letter-spacing:.02em; margin-left:8px}
+  .brand .tagline{margin:1px 0 0; font-size:11px; color:var(--dim); letter-spacing:.02em; white-space:nowrap}
+  nav.tabs{display:flex; gap:4px; padding:4px; background:var(--panel-2); border:1px solid var(--border); border-radius:11px}
+  .tab{
+    border:0; background:transparent; color:var(--muted); padding:7px 16px; border-radius:8px;
+    font-size:12.5px; font-weight:500; letter-spacing:.02em; transition:.16s ease;
+  }
+  .tab:hover{color:var(--text-2); background:rgba(255,255,255,.03)}
+  .tab.active{background:var(--panel-3); color:var(--text); box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 1px 6px rgba(0,0,0,.35)}
+  .tab.active::before{
+    content:""; display:inline-block; width:5px; height:5px; border-radius:50%;
+    background:var(--accent); margin-right:8px; vertical-align:1px;
+    box-shadow:0 0 8px rgba(61,219,196,.9);
+  }
+
+  /* ---------------------------------------------------------------- layout */
+  main{height:calc(100vh - 64px); overflow:hidden}
+  .page{display:none; height:100%; padding:16px 18px 18px}
+  .page.active{display:grid}
+  #page-timeline{grid-template-columns:298px minmax(0,1fr); gap:14px}
+  #page-spectrum{grid-template-rows:auto minmax(340px,1fr) 208px; gap:14px; overflow-y:auto}
+  #page-scheme{grid-template-rows:auto minmax(0,1fr); gap:14px}
+
+  .panel{
+    background:linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--border); border-radius:var(--r-lg);
+    box-shadow:var(--shadow);
+  }
+
+  /* ---------------------------------------------------------------- sidebar */
+  .controls{padding:16px 16px 6px; overflow-y:auto; display:flex; flex-direction:column; gap:0}
+  .ctl-group{padding:0 0 15px; margin:0 0 15px; border-bottom:1px solid rgba(255,255,255,.045)}
+  .ctl-group:last-child{border-bottom:0; margin-bottom:4px}
+  .ctl-label{
+    font-size:10.5px; letter-spacing:.13em; text-transform:uppercase; color:var(--dim);
+    margin-bottom:9px; font-weight:600; display:flex; justify-content:space-between; align-items:baseline;
+  }
+  .ctl-label .val{font-family:var(--mono); letter-spacing:0; text-transform:none; color:var(--accent); font-size:11px}
+
+  .seg{display:flex; gap:4px; background:var(--panel-2); padding:3px; border-radius:9px; border:1px solid var(--border)}
+  .seg button{
+    flex:1; border:0; background:transparent; color:var(--muted); border-radius:6px;
+    padding:7px 4px; font-size:12px; font-weight:500; transition:.15s; line-height:1.25;
+  }
+  .seg button small{display:block; font-size:9.5px; color:var(--dim); font-weight:400; letter-spacing:.02em}
+  .seg button:hover{color:var(--text-2); background:rgba(255,255,255,.03)}
+  .seg button.on{background:var(--panel-3); color:var(--text); box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 2px 6px -2px #000}
+  .seg button.on small{color:var(--accent-2)}
+
+  .hint{margin:8px 0 0; font-size:11px; line-height:1.6; color:var(--dim)}
+  .hint b{color:var(--muted); font-weight:500}
+
+  .input-row{display:flex; align-items:center; gap:8px}
+  .input-row input, select, .mini input{
+    width:100%; background:var(--panel-2); border:1px solid var(--border-2); color:var(--text);
+    border-radius:var(--r-sm); padding:7px 10px; font-family:var(--mono); font-size:12.5px;
+    transition:.15s; outline:none;
+  }
+  .input-row input:focus, select:focus, .mini input:focus{border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(61,219,196,.1)}
+  select{appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238d9db1' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 10px center; padding-right:28px; font-family:var(--sans); font-size:12px}
+  .unit{font-family:var(--mono); font-size:11px; color:var(--dim); flex:none; width:24px}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px}
+  .mini{display:block; font-size:10px; color:var(--dim); letter-spacing:.05em; text-transform:uppercase}
+  .mini input{margin-top:4px; font-size:11.5px; padding:6px 8px}
+
+  .chips{display:flex; flex-wrap:wrap; gap:5px}
+  .chips button{
+    border:1px solid var(--border-2); background:var(--panel-2); color:var(--muted);
+    border-radius:999px; padding:4.5px 11px; font-size:11.5px; transition:.15s;
+  }
+  .chips button:hover{border-color:#37506a; color:var(--text-2)}
+  .chips button.on{background:var(--accent-soft); border-color:rgba(61,219,196,.42); color:var(--accent)}
+
+  .toggle-row{display:flex; flex-direction:column; gap:7px}
+  .toggle{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    border:1px solid transparent; background:transparent; border-radius:7px; padding:5px 2px;
+    color:var(--muted); font-size:12px; text-align:left; transition:.15s;
+  }
+  .toggle .knob{
+    width:30px; height:17px; border-radius:999px; background:#1a2532; border:1px solid var(--border-2);
+    position:relative; flex:none; transition:.18s;
+  }
+  .toggle .knob::after{
+    content:""; position:absolute; top:2px; left:2px; width:11px; height:11px; border-radius:50%;
+    background:#5d6d81; transition:.18s;
+  }
+  .toggle.on{color:var(--text-2)}
+  .toggle.on .knob{background:rgba(61,219,196,.2); border-color:rgba(61,219,196,.45)}
+  .toggle.on .knob::after{transform:translateX(13px); background:var(--accent); box-shadow:0 0 8px rgba(61,219,196,.7)}
+  .toggle:hover{background:rgba(255,255,255,.02)}
+
+  /* ---------------------------------------------------------------- chart card */
+  .main-col{display:flex; min-height:0}
+  .chart-card{flex:1; display:flex; flex-direction:column; min-width:0; padding:15px 16px 8px; min-height:0}
+  .chart-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap}
+  .chart-head h2{margin:0; font-size:14.5px; font-weight:600; letter-spacing:.01em}
+  .chart-head p{margin:3px 0 0; font-size:11.5px; color:var(--dim)}
+  .chart-head-right{display:flex; align-items:center; gap:10px}
+  .cursor-readout{
+    display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:11.5px;
+    color:var(--accent); background:var(--accent-soft); border:1px solid rgba(61,219,196,.25);
+    padding:4.5px 10px; border-radius:999px; white-space:nowrap;
+  }
+  .cursor-readout .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);box-shadow:0 0 7px var(--accent)}
+  .btn{
+    border:1px solid var(--border-2); background:var(--panel-3); color:var(--text-2);
+    padding:6px 13px; border-radius:8px; font-size:11.5px; font-weight:500; transition:.15s; white-space:nowrap;
+  }
+  .btn:hover{border-color:rgba(61,219,196,.5); color:var(--accent); background:rgba(61,219,196,.07)}
+  html[data-theme="light"] .btn{border-color:#c2cedd; background:#ffffff; color:#2a3644}
+  html[data-theme="light"] .btn:hover{border-color:var(--accent-2); color:var(--accent-2); background:rgba(10,127,111,.07)}
+  html[data-theme="light"] .btn:disabled{opacity:.6}
+  .exp-fmt{
+    width:64px; flex:none; background:var(--panel-2); border:1px solid var(--border-2); color:var(--text-2);
+    border-radius:8px; padding:5px 6px; font-size:11px; outline:none;
+  }
+  .exp-fmt:focus{border-color:var(--accent-2)}
+  .plot{flex:1; min-height:210px; width:100%}
+
+  /* legend */
+  .legend{
+    display:flex; flex-wrap:wrap; gap:5px 6px; padding:8px 2px 10px;
+    border-top:1px solid rgba(255,255,255,.045); margin-top:4px;
+  }
+  .chip{
+    display:flex; align-items:center; gap:7px; padding:4.5px 10px 4.5px 8px; border-radius:7px;
+    border:1px solid transparent; background:rgba(255,255,255,.022); transition:.14s;
+    font-size:12px; color:var(--text-2); line-height:1.35;
+  }
+  .chip:hover{background:rgba(255,255,255,.05); border-color:var(--border-2)}
+  .chip .swatch{width:9px; height:9px; border-radius:2.5px; flex:none}
+  .chip .swatch.gm{background:var(--gamma); border-radius:50%; width:7px;height:7px}
+  .chip .nm{font-weight:500; letter-spacing:.01em}
+  .chip .vl{font-family:var(--mono); font-size:11px; color:var(--muted); letter-spacing:-.01em}
+  .chip.off{opacity:.34}
+  .chip.off .nm{text-decoration:line-through}
+  .legend .sep{width:1px; align-self:stretch; background:var(--border); margin:0 3px}
+
+  /* ---------------------------------------------------------------- spectrum */
+  .spectrum-bar{display:flex; gap:26px; align-items:flex-start; padding:13px 18px; flex-wrap:wrap}
+  .sb-group{min-width:0}
+  .sb-group.grow{flex:1; min-width:280px}
+  .time-control{display:flex; align-items:center; gap:12px}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; height:4px; border-radius:2px;
+    background:linear-gradient(90deg, rgba(61,219,196,.55), rgba(90,162,255,.5)); outline:none; width:100%;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:15px; height:15px; border-radius:50%;
+    background:#0b1017; border:2px solid var(--accent); box-shadow:0 0 12px rgba(61,219,196,.55); cursor:grab;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;background:#0b1017;border:2px solid var(--accent);
+    box-shadow:0 0 12px rgba(61,219,196,.55); cursor:grab;
+  }
+  .tnum{width:104px; flex:none; text-align:center; font-family:var(--mono); font-size:12px;
+    background:var(--panel-2); border:1px solid var(--border-2); border-radius:7px; padding:6px 8px; outline:none}
+  .tnum:focus{border-color:var(--accent-2)}
+  .rad-seg{width:190px}
+  .rad-seg button{font-size:13px; font-weight:600}
+  .rad-seg button .sub{font-size:9.5px; font-weight:400; color:var(--dim); display:block; letter-spacing:.02em}
+  .status{font-family:var(--mono); font-size:11px; color:var(--dim); text-align:right; margin-left:auto; min-width:150px}
+  .status b{color:var(--accent); font-weight:500}
+  .status .warn{color:var(--mix)}
+
+  .note{font-size:11.5px; line-height:1.7; color:var(--muted); padding:7px 2px 9px; border-top:1px solid rgba(255,255,255,.045); margin-top:4px}
+  .note b{color:var(--mix); font-weight:500}
+
+  .peaks{display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; padding:13px 18px; overflow:hidden}
+  .peaks h2{margin:0; font-size:12px; font-weight:600; color:var(--text-2); letter-spacing:.02em}
+  .peaks .sub{margin:4px 0 0; font-size:10.5px; color:var(--dim); line-height:1.6}
+  .peak-scroll{overflow:auto; min-height:0; -webkit-mask-image:linear-gradient(to bottom, #000 92%, transparent 100%);
+    mask-image:linear-gradient(to bottom, #000 92%, transparent 100%)}
+  .peaks table{max-width:860px}
+  table{border-collapse:collapse; width:100%; font-size:11.5px}
+  thead th{
+    position:sticky; top:0; background:#0e141d; text-align:left; font-weight:600; font-size:10px;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--dim); padding:6px 10px;
+    border-bottom:1px solid var(--border); z-index:1;
+  }
+  tbody td{padding:5px 10px; border-bottom:1px solid rgba(255,255,255,.035); color:var(--text-2); white-space:nowrap}
+  tbody tr:hover td{background:rgba(255,255,255,.025)}
+  td.num{font-family:var(--mono); text-align:right; font-size:11px}
+  .tag{display:inline-flex; align-items:center; gap:5px; font-size:10.5px; color:var(--text-2)}
+  .tag i{width:7px;height:7px;border-radius:2px;display:inline-block}
+
+  /* ---------------------------------------------------------------- scheme */
+  .scheme-bar{display:flex; align-items:center; gap:18px; padding:11px 18px; flex-wrap:wrap}
+  .scheme-bar .seg{width:330px}
+  .scheme-legend{display:flex; gap:16px; margin-left:auto; font-size:11px; color:var(--dim); align-items:center; flex-wrap:wrap}
+  .scheme-legend span{display:flex; align-items:center; gap:6px}
+  .scheme-legend i{width:16px;height:2px;border-radius:2px;display:inline-block}
+  .scheme-wrap{overflow:auto; padding:6px 22px 18px; display:flex; justify-content:center}
+  .scheme-split{display:grid; grid-template-columns:auto minmax(320px,1fr); min-height:0; overflow:hidden; align-items:stretch}
+  .scheme-side{border-left:1px solid var(--border); padding:14px 18px; overflow:auto; background:rgba(8,12,18,.35)}
+  .scheme-side h2{margin:0 0 3px; font-size:12px; font-weight:600; color:var(--text-2); letter-spacing:.02em}
+  .scheme-side p{margin:0 0 10px; font-size:10.5px; color:var(--dim)}
+  .scheme-side td.sym{font-family:var(--mono); font-size:11.5px}
+  .scheme-side td{font-size:11px}
+  .scheme-side table{max-width:560px}
+  .half-life-block{margin-top:18px; padding-top:14px; border-top:1px solid var(--border)}
+  #half-life-chart{margin-top:4px}
+  #half-life-chart svg{display:block; max-width:100%; height:auto}
+  svg.scheme{display:block}
+  .node-title{font-family:var(--mono); font-size:12.5px; font-weight:600; letter-spacing:.01em}
+  .node-hl{font-family:var(--mono); font-size:9.5px; letter-spacing:0}
+  .arrow-label{font-family:var(--mono); font-size:9px; letter-spacing:.01em}
+
+  /* ---------------------------------------------------------------- misc */
+  .hidden{display:none !important}
+  .badge{
+    display:inline-flex; align-items:center; gap:6px; font-size:10.5px; color:var(--dim);
+    border:1px solid var(--border); border-radius:999px; padding:2px 9px; font-family:var(--mono);
+  }
+  @media (max-width:1180px){
+    main{height:auto; overflow:auto}
+    .page{height:auto; min-height:calc(100vh - 64px)}
+    #page-timeline{grid-template-columns:1fr}
+    #page-spectrum{grid-template-rows:auto 520px auto}
+    .scheme-split{grid-template-columns:1fr}
+    .scheme-side{border-left:0; border-top:1px solid var(--border)}
+    .peaks{grid-template-columns:1fr}
+    .plot{min-height:420px}
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">Ra</div>
+    <div>
+      <h1>壊変系列ビューア <span>RadonChain</span></h1>
+      <p class="tagline">Rn-222 / Rn-220 / Rn-219 — 時間発展・スペクトル・壊変図式</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="ページ切替">
+    <button class="tab active" data-page="timeline" role="tab">時間発展</button>
+    <button class="tab" data-page="spectrum" role="tab">スペクトル</button>
+    <button class="tab" data-page="scheme" role="tab">壊変図式</button>
+  </nav>
+  <button class="theme-btn" id="theme-toggle" aria-label="配色の切替" title="ダーク／ライトを切り替える">
+    <span class="ico" id="theme-ico">☀</span><span id="theme-label">ライト</span>
+  </button>
+</header>
+
+<main>
+  <!-- ============================================================ 時間発展 -->
+  <section class="page active" id="page-timeline">
+    <aside class="panel controls">
+      <div class="ctl-group">
+        <div class="ctl-label">系列</div>
+        <div class="seg" id="chain-seg">
+          <button data-chain="rn222" class="on">Rn-222<small>ウラン系列</small></button>
+          <button data-chain="rn220">Rn-220<small>トリウム系列</small></button>
+          <button data-chain="rn219">Rn-219<small>アクチニウム系列</small></button>
+        </div>
+      </div>
+
+      <div class="ctl-group">
+        <div class="ctl-label">初期条件</div>
+        <div class="seg" id="mode-seg">
+          <button data-mode="equilibrium" class="on">平衡</button>
+          <button data-mode="pure">純ガス</button>
+        </div>
+        <p class="hint" id="mode-hint"></p>
+      </div>
+
+      <div class="ctl-group">
+        <div class="ctl-label">初期放射能 <span class="val">A₀</span></div>
+        <div class="input-row">
+          <input id="a0" type="number" min="0" step="1000" value="10000" aria-label="初期放射能">
+          <span class="unit">Bq</span>
+        </div>
+      </div>
+
+      <div class="ctl-group">
+        <div class="ctl-label">供給モード（ガス流入）</div>
+        <select id="supply-type" aria-label="供給モード">
+          <option value="none">なし（閉鎖系）</option>
+          <option value="constant">一定流入</option>
+          <option value="decay_feed">指数減衰流入</option>
+        </select>
+        <div id="supply-extra" class="hidden" style="margin-top:8px">
+          <div class="input-row"><input id="supply-rate" type="number" min="0" step="100" value="100" aria-label="流入率"><span class="unit">Bq</span></div>
+          <div class="input-row" id="supply-tau-row" style="margin-top:6px"><input id="supply-tau" type="number" min="1" step="60" value="3600" aria-label="時定数"><span class="unit">s</span></div>
+        </div>
+        <p class="hint" id="supply-hint">ガス（親核種）への流入を原子数レートとして与えます。</p>
+      </div>
+
+      <div class="ctl-group">
+        <div class="ctl-label">時間範囲</div>
+        <div class="chips" id="range-chips">
+          <button data-range="3h">3時間</button>
+          <button data-range="24h" class="on">24時間</button>
+          <button data-range="30d">30日</button>
+          <button data-range="1y">1年</button>
+          <button data-range="10y">10年</button>
+          <button data-range="custom">カスタム</button>
+        </div>
+        <div class="grid2">
+          <label class="mini">開始 (s)<input id="tmin" type="number" min="0.001" step="0.1" value="0.1"></label>
+          <label class="mini">終了 (s)<input id="tmax" type="number" min="1" step="3600" value="86400"></label>
+        </div>
+        <p class="hint">対数軸に t=0 は置けないため、掃引は <b>0.1 s</b> から始めます。半減期は 164 µs〜22 年と 11 桁に及びます。</p>
+      </div>
+
+      <div class="ctl-group">
+        <div class="ctl-label">表示</div>
+        <div class="toggle-row">
+          <button class="toggle on" id="tg-xlog"><span>横軸を対数</span><span class="knob"></span></button>
+          <button class="toggle on" id="tg-ylog"><span>縦軸を対数</span><span class="knob"></span></button>
+          <button class="toggle on" id="tg-totals"><span>放射線種別合計</span><span class="knob"></span></button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <div class="panel chart-card">
+        <div class="chart-head">
+          <div>
+            <h2>放射能の時間変化</h2>
+            <p id="chart-sub">—</p>
+          </div>
+          <div class="chart-head-right">
+            <div class="cursor-readout"><span class="dot"></span><span id="cursor-time">カーソル: —</span></div>
+            <button class="btn" id="goto-spectrum">この時刻のスペクトル →</button>
+            <select class="exp-fmt" id="exp-fmt-timeline" aria-label="エクスポート形式">
+              <option value="png">PNG</option><option value="pdf">PDF</option><option value="svg">SVG</option>
+            </select>
+            <button class="btn" id="export-timeline">エクスポート</button>
+          </div>
+        </div>
+        <div id="plot-timeline" class="plot"></div>
+        <div class="legend" id="legend-timeline"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ スペクトル -->
+  <section class="page" id="page-spectrum">
+    <div class="panel spectrum-bar">
+      <div class="sb-group grow">
+        <div class="ctl-label">時刻 <span class="val" id="spec-time-label">1.00 時間</span></div>
+        <div class="time-control">
+          <input id="t-slider" type="range" min="0" max="1000" value="500" aria-label="時刻スライダー">
+          <input id="t-input" class="tnum" type="text" value="1h" aria-label="時刻入力">
+        </div>
+      </div>
+      <div class="sb-group">
+        <div class="ctl-label">放射線</div>
+        <div class="seg rad-seg" id="rad-seg">
+          <button data-rad="alpha">α<small class="sub">4–9 MeV</small></button>
+          <button data-rad="beta">β<small class="sub">0–3.5 MeV</small></button>
+          <button data-rad="gamma" class="on">γ<small class="sub">0–2.8 MeV</small></button>
+        </div>
+      </div>
+      <div class="sb-group">
+        <div class="ctl-label">検出器</div>
+        <select id="detector" aria-label="検出器"></select>
+        <div id="det-custom" class="hidden grid2">
+          <label class="mini">FWHM (keV)<input id="det-fwhm" type="number" min="0.1" step="0.5" value="1.5"></label>
+          <label class="mini">E_ref (keV)<input id="det-eref" type="number" min="1" step="100" value="1332"></label>
+        </div>
+      </div>
+      <div class="sb-group hidden" id="tailing-group">
+        <div class="ctl-label">α テーリング <span class="val">個別 ON/OFF</span></div>
+        <div class="chips" id="tail-chips">
+          <button data-tail="distance">距離（空気層）</button>
+          <button data-tail="filter">ろ紙潜り込み</button>
+          <button data-tail="mylar">マイラ膜</button>
+        </div>
+        <div class="grid2" id="tail-params"></div>
+      </div>
+      <div class="sb-group status" id="spec-status">—</div>
+    </div>
+
+    <div class="panel chart-card">
+      <div class="chart-head">
+        <div>
+          <h2 id="spec-title">γ線スペクトル</h2>
+          <p id="spec-sub">—</p>
+        </div>
+        <div class="chart-head-right">
+          <select class="exp-fmt" id="exp-fmt-spectrum" aria-label="エクスポート形式">
+            <option value="png">PNG</option><option value="pdf">PDF</option><option value="svg">SVG</option>
+          </select>
+          <button class="btn" id="export-spectrum">エクスポート</button>
+          <div class="badge" id="spec-det-badge">—</div>
+        </div>
+      </div>
+      <div id="plot-spectrum" class="plot"></div>
+      <div class="note" id="spec-note"></div>
+    </div>
+
+    <div class="panel peaks">
+      <div>
+        <h2>主なピーク</h2>
+        <p class="sub" id="peak-sub">この時刻の活動度から算出した放出率。</p>
+      </div>
+      <div class="peak-scroll">
+        <table>
+          <thead>
+            <tr><th>エネルギー</th><th>核種</th><th>放出率</th><th style="text-align:right">計数率</th><th style="text-align:right">活動度</th></tr>
+          </thead>
+          <tbody id="peak-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 壊変図式 -->
+  <section class="page" id="page-scheme">
+    <div class="panel scheme-bar">
+      <div class="seg" id="scheme-seg">
+        <button data-chain="rn222" class="on">Rn-222<small>ウラン系列</small></button>
+        <button data-chain="rn220">Rn-220<small>トリウム系列</small></button>
+        <button data-chain="rn219">Rn-219<small>アクチニウム系列</small></button>
+      </div>
+      <div class="scheme-legend">
+        <span><i style="background:var(--alpha)"></i>α壊変</span>
+        <span><i style="background:var(--beta)"></i>β⁻壊変</span>
+        <span><i style="background:var(--dim)"></i>安定</span>
+        <span>ノード: 核種・半減期／矢印: 主な放出線</span>
+      </div>
+    </div>
+    <div class="panel scheme-split">
+      <div class="scheme-wrap" id="scheme-wrap"></div>
+      <aside class="scheme-side">
+        <h2>系列の内訳</h2>
+        <p id="scheme-side-sub">—</p>
+        <table>
+          <thead>
+            <tr><th>核種</th><th>半減期</th><th>壊変</th><th>主な線</th><th style="text-align:right">γ/壊変</th></tr>
+          </thead>
+          <tbody id="scheme-side-body"></tbody>
+        </table>
+        <div class="half-life-block">
+          <h2>半減期のスケール（対数軸）</h2>
+          <p>164 µs から 22 年まで 11 桁。同じ時間軸に載せられない理由がここにあります。</p>
+          <div id="half-life-chart"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script src="/static/plotly.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

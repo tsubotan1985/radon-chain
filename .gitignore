@@ -1,0 +1,11 @@
+# 検証用スクリーンショット（リポジトリには含めない）
+/*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db

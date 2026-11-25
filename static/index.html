@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>壊変系列ビューア RadonChain</title>
-<meta name="description" content="ラドン・トロン壊変系列の時間発展、エネルギースペクトル、壊変図式を可視化するオフラインWebアプリ。">
+<title>RadonChain — Decay chain viewer</title>
+<meta name="description" content="Offline web app that visualises the time evolution, energy spectra and decay schemes of the radon and thoron decay chains." data-i18n-content="app.description">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1017'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%233ddbc4'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%233ddbc4' stroke-opacity='.45' stroke-width='1.5'/%3E%3C/svg%3E">
 <script>
-  // 初期配色（既定=ライト）。localStorage の選択を先に反映してちらつきを防ぐ。
+  // Initial colour scheme (default = light). Apply the saved choice early to avoid a flash.
   try{
     var saved = localStorage.getItem('rc-theme');
     document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
@@ -40,7 +40,7 @@
     --sans:"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
-  /* ---------------------------------------------------------------- ライトテーマ */
+  /* ---------------------------------------------------------------- light theme */
   html[data-theme="light"]{
     --bg:#f4f6f9;
     --panel:#ffffff;
@@ -82,7 +82,7 @@
     box-shadow:0 1px 0 rgba(255,255,255,.9) inset, 0 2px 6px -3px rgba(23,38,58,.45);
   }
   html[data-theme="light"] ::selection{background:rgba(15,156,136,.22)}
-  /* ダーク前提の半透明白（区切り線・チップ背景）をライトでは淡い墨色へ */
+  /* Semi-transparent white intended for dark backgrounds → pale ink on light */
   html[data-theme="light"] .tab:hover{background:rgba(23,38,58,.05)}
   html[data-theme="light"] .tab.active{box-shadow:0 1px 0 rgba(255,255,255,.9) inset, 0 1px 6px rgba(23,38,58,.14)}
   html[data-theme="light"] .ctl-group{border-bottom-color:rgba(23,38,58,.10)}
@@ -123,6 +123,7 @@
     backdrop-filter:blur(14px); position:sticky; top:0; z-index:40;
   }
   .brand{display:flex;align-items:center;gap:13px;min-width:0}
+  .topbar-right{display:flex; align-items:center; gap:8px; flex:none}
   .theme-btn{
     display:flex; align-items:center; gap:7px; height:32px; padding:0 11px;
     border:1px solid var(--border-2); background:var(--panel-2); color:var(--text-2);
@@ -130,6 +131,8 @@
   }
   .theme-btn:hover{border-color:var(--accent-2); color:var(--accent-2)}
   .theme-btn .ico{font-size:13px; line-height:1}
+  .lang-seg{width:104px; height:32px; padding:2px}
+  .lang-seg button{font-size:11.5px; padding:4px 6px; line-height:1.1}
   .brand-mark{
     width:34px;height:34px;border-radius:10px;flex:none;
     background:linear-gradient(145deg, #123c3a, #0c1a22);
@@ -203,6 +206,8 @@
   .unit{font-family:var(--mono); font-size:11px; color:var(--dim); flex:none; width:24px}
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px}
   .mini{display:block; font-size:10px; color:var(--dim); letter-spacing:.05em; text-transform:uppercase}
+  /* upper-case would turn µ/λ into Μ/Λ, so keep unit-bearing labels as written */
+  #tail-params .mini{text-transform:none; letter-spacing:.03em}
   .mini input{margin-top:4px; font-size:11.5px; padding:6px 8px}
 
   .chips{display:flex; flex-wrap:wrap; gap:5px}
@@ -372,87 +377,93 @@
   <div class="brand">
     <div class="brand-mark">Ra</div>
     <div>
-      <h1>壊変系列ビューア <span>RadonChain</span></h1>
-      <p class="tagline">Rn-222 / Rn-220 / Rn-219 — 時間発展・スペクトル・壊変図式</p>
+      <h1><span class="app-title" style="color:inherit;font-family:inherit;font-weight:inherit;font-size:inherit;margin:0" data-i18n="app.title">Decay chain viewer</span> <span>RadonChain</span></h1>
+      <p class="tagline" data-i18n="app.tagline">Rn-222 / Rn-220 / Rn-219 — time evolution, spectra, decay schemes</p>
     </div>
   </div>
-  <nav class="tabs" role="tablist" aria-label="ページ切替">
-    <button class="tab active" data-page="timeline" role="tab">時間発展</button>
-    <button class="tab" data-page="spectrum" role="tab">スペクトル</button>
-    <button class="tab" data-page="scheme" role="tab">壊変図式</button>
+  <nav class="tabs" role="tablist" data-i18n-aria="nav.aria" aria-label="Switch page">
+    <button class="tab active" data-page="timeline" role="tab" data-i18n="tab.timeline">Time evolution</button>
+    <button class="tab" data-page="spectrum" role="tab" data-i18n="tab.spectrum">Spectrum</button>
+    <button class="tab" data-page="scheme" role="tab" data-i18n="tab.scheme">Decay scheme</button>
   </nav>
-  <button class="theme-btn" id="theme-toggle" aria-label="配色の切替" title="ダーク／ライトを切り替える">
-    <span class="ico" id="theme-ico">☀</span><span id="theme-label">ライト</span>
-  </button>
+  <div class="topbar-right">
+    <div class="seg lang-seg" id="lang-seg" role="group" data-i18n-aria="lang.aria" aria-label="Language">
+      <button data-lang="en" class="on" aria-pressed="true">EN</button>
+      <button data-lang="ja" aria-pressed="false" lang="ja">日本語</button>
+    </div>
+    <button class="theme-btn" id="theme-toggle" data-i18n-aria="theme.toggle.aria" data-i18n-title="theme.toggle.title" aria-label="Switch colour scheme" title="Switch between dark and light">
+      <span class="ico" id="theme-ico">☀</span><span id="theme-label" data-i18n="theme.light">Light</span>
+    </button>
+  </div>
 </header>
 
 <main>
-  <!-- ============================================================ 時間発展 -->
+  <!-- ============================================================ time evolution -->
   <section class="page active" id="page-timeline">
     <aside class="panel controls">
       <div class="ctl-group">
-        <div class="ctl-label">系列</div>
+        <div class="ctl-label" data-i18n="ctl.chain">Chain</div>
         <div class="seg" id="chain-seg">
-          <button data-chain="rn222" class="on">Rn-222<small>ウラン系列</small></button>
-          <button data-chain="rn220">Rn-220<small>トリウム系列</small></button>
-          <button data-chain="rn219">Rn-219<small>アクチニウム系列</small></button>
+          <button data-chain="rn222" class="on">Rn-222<small data-i18n="chain.rn222.series">Uranium series</small></button>
+          <button data-chain="rn220">Rn-220<small data-i18n="chain.rn220.series">Thorium series</small></button>
+          <button data-chain="rn219">Rn-219<small data-i18n="chain.rn219.series">Actinium series</small></button>
         </div>
       </div>
 
       <div class="ctl-group">
-        <div class="ctl-label">初期条件</div>
+        <div class="ctl-label" data-i18n="ctl.initial">Initial condition</div>
         <div class="seg" id="mode-seg">
-          <button data-mode="equilibrium" class="on">平衡</button>
-          <button data-mode="pure">純ガス</button>
+          <button data-mode="equilibrium" class="on" data-i18n="mode.equilibrium">Equilibrium</button>
+          <button data-mode="pure" data-i18n="mode.pure">Pure gas</button>
         </div>
         <p class="hint" id="mode-hint"></p>
       </div>
 
       <div class="ctl-group">
-        <div class="ctl-label">初期放射能 <span class="val">A₀</span></div>
+        <div class="ctl-label"><span data-i18n="ctl.a0">Initial activity</span> <span class="val">A₀</span></div>
         <div class="input-row">
-          <input id="a0" type="number" min="0" step="1000" value="10000" aria-label="初期放射能">
+          <input id="a0" type="number" min="0" step="1000" value="10000" data-i18n-aria="ctl.a0.aria" aria-label="Initial activity">
           <span class="unit">Bq</span>
         </div>
       </div>
 
       <div class="ctl-group">
-        <div class="ctl-label">供給モード（ガス流入）</div>
-        <select id="supply-type" aria-label="供給モード">
-          <option value="none">なし（閉鎖系）</option>
-          <option value="constant">一定流入</option>
-          <option value="decay_feed">指数減衰流入</option>
+        <div class="ctl-label" data-i18n="ctl.supply">Gas supply (inflow)</div>
+        <select id="supply-type" data-i18n-aria="ctl.supply.aria" aria-label="Supply mode">
+          <option value="none" data-i18n="supply.none">None (closed system)</option>
+          <option value="constant" data-i18n="supply.constant">Constant inflow</option>
+          <option value="decay_feed" data-i18n="supply.decay_feed">Decaying inflow</option>
         </select>
         <div id="supply-extra" class="hidden" style="margin-top:8px">
-          <div class="input-row"><input id="supply-rate" type="number" min="0" step="100" value="100" aria-label="流入率"><span class="unit">Bq</span></div>
-          <div class="input-row" id="supply-tau-row" style="margin-top:6px"><input id="supply-tau" type="number" min="1" step="60" value="3600" aria-label="時定数"><span class="unit">s</span></div>
+          <div class="input-row"><input id="supply-rate" type="number" min="0" step="100" value="100" data-i18n-aria="supply.rate.aria" aria-label="Inflow rate"><span class="unit">Bq</span></div>
+          <div class="input-row" id="supply-tau-row" style="margin-top:6px"><input id="supply-tau" type="number" min="1" step="60" value="3600" data-i18n-aria="supply.tau.aria" aria-label="Time constant"><span class="unit">s</span></div>
         </div>
-        <p class="hint" id="supply-hint">ガス（親核種）への流入を原子数レートとして与えます。</p>
+        <p class="hint" id="supply-hint">Gas inflow into the parent is given as an atom rate.</p>
       </div>
 
       <div class="ctl-group">
-        <div class="ctl-label">時間範囲</div>
+        <div class="ctl-label" data-i18n="ctl.range">Time range</div>
         <div class="chips" id="range-chips">
-          <button data-range="3h">3時間</button>
-          <button data-range="24h" class="on">24時間</button>
-          <button data-range="30d">30日</button>
-          <button data-range="1y">1年</button>
-          <button data-range="10y">10年</button>
-          <button data-range="custom">カスタム</button>
+          <button data-range="3h" data-i18n="range.3h">3 h</button>
+          <button data-range="24h" class="on" data-i18n="range.24h">24 h</button>
+          <button data-range="30d" data-i18n="range.30d">30 d</button>
+          <button data-range="1y" data-i18n="range.1y">1 y</button>
+          <button data-range="10y" data-i18n="range.10y">10 y</button>
+          <button data-range="custom" data-i18n="range.custom">Custom</button>
         </div>
         <div class="grid2">
-          <label class="mini">開始 (s)<input id="tmin" type="number" min="0.001" step="0.1" value="0.1"></label>
-          <label class="mini">終了 (s)<input id="tmax" type="number" min="1" step="3600" value="86400"></label>
+          <label class="mini"><span data-i18n="range.start">Start (s)</span><input id="tmin" type="number" min="0.001" step="0.1" value="0.1"></label>
+          <label class="mini"><span data-i18n="range.end">End (s)</span><input id="tmax" type="number" min="1" step="3600" value="86400"></label>
         </div>
-        <p class="hint">対数軸に t=0 は置けないため、掃引は <b>0.1 s</b> から始めます。半減期は 164 µs〜22 年と 11 桁に及びます。</p>
+        <p class="hint" data-i18n-html="hint.range">t = 0 cannot be placed on a log axis, so the sweep starts at <b>0.1 s</b>. Half-lives span 11 decades, from 164 µs to 22 y.</p>
       </div>
 
       <div class="ctl-group">
-        <div class="ctl-label">表示</div>
+        <div class="ctl-label" data-i18n="ctl.display">Display</div>
         <div class="toggle-row">
-          <button class="toggle on" id="tg-xlog"><span>横軸を対数</span><span class="knob"></span></button>
-          <button class="toggle on" id="tg-ylog"><span>縦軸を対数</span><span class="knob"></span></button>
-          <button class="toggle on" id="tg-totals"><span>放射線種別合計</span><span class="knob"></span></button>
+          <button class="toggle on" id="tg-xlog"><span data-i18n="toggle.xlog">Log x-axis</span><span class="knob"></span></button>
+          <button class="toggle on" id="tg-ylog"><span data-i18n="toggle.ylog">Log y-axis</span><span class="knob"></span></button>
+          <button class="toggle on" id="tg-totals"><span data-i18n="toggle.totals">Totals by radiation type</span><span class="knob"></span></button>
         </div>
       </div>
     </aside>
@@ -461,16 +472,16 @@
       <div class="panel chart-card">
         <div class="chart-head">
           <div>
-            <h2>放射能の時間変化</h2>
+            <h2 data-i18n="chart.timeline.title">Activity vs time</h2>
             <p id="chart-sub">—</p>
           </div>
           <div class="chart-head-right">
-            <div class="cursor-readout"><span class="dot"></span><span id="cursor-time">カーソル: —</span></div>
-            <button class="btn" id="goto-spectrum">この時刻のスペクトル →</button>
-            <select class="exp-fmt" id="exp-fmt-timeline" aria-label="エクスポート形式">
+            <div class="cursor-readout"><span class="dot"></span><span id="cursor-time" data-i18n="chart.cursorNone">Cursor: —</span></div>
+            <button class="btn" id="goto-spectrum" data-i18n="btn.gotoSpectrum">Spectrum at this time →</button>
+            <select class="exp-fmt" id="exp-fmt-timeline" data-i18n-aria="export.formatAria" aria-label="Export format">
               <option value="png">PNG</option><option value="pdf">PDF</option><option value="svg">SVG</option>
             </select>
-            <button class="btn" id="export-timeline">エクスポート</button>
+            <button class="btn" id="export-timeline" data-i18n="btn.export">Export</button>
           </div>
         </div>
         <div id="plot-timeline" class="plot"></div>
@@ -479,18 +490,18 @@
     </div>
   </section>
 
-  <!-- ============================================================ スペクトル -->
+  <!-- ============================================================ spectrum -->
   <section class="page" id="page-spectrum">
     <div class="panel spectrum-bar">
       <div class="sb-group grow">
-        <div class="ctl-label">時刻 <span class="val" id="spec-time-label">1.00 時間</span></div>
+        <div class="ctl-label"><span data-i18n="spec.time">Time</span> <span class="val" id="spec-time-label">1.00 h</span></div>
         <div class="time-control">
-          <input id="t-slider" type="range" min="0" max="1000" value="500" aria-label="時刻スライダー">
-          <input id="t-input" class="tnum" type="text" value="1h" aria-label="時刻入力">
+          <input id="t-slider" type="range" min="0" max="1000" value="500" data-i18n-aria="spec.time.aria" aria-label="Time slider">
+          <input id="t-input" class="tnum" type="text" value="1h" data-i18n-aria="spec.timeInput.aria" aria-label="Time value">
         </div>
       </div>
       <div class="sb-group">
-        <div class="ctl-label">放射線</div>
+        <div class="ctl-label" data-i18n="spec.radiation">Radiation</div>
         <div class="seg rad-seg" id="rad-seg">
           <button data-rad="alpha">α<small class="sub">4–9 MeV</small></button>
           <button data-rad="beta">β<small class="sub">0–3.5 MeV</small></button>
@@ -498,19 +509,19 @@
         </div>
       </div>
       <div class="sb-group">
-        <div class="ctl-label">検出器</div>
-        <select id="detector" aria-label="検出器"></select>
+        <div class="ctl-label" data-i18n="spec.detector">Detector</div>
+        <select id="detector" data-i18n-aria="spec.detector" aria-label="Detector"></select>
         <div id="det-custom" class="hidden grid2">
           <label class="mini">FWHM (keV)<input id="det-fwhm" type="number" min="0.1" step="0.5" value="1.5"></label>
           <label class="mini">E_ref (keV)<input id="det-eref" type="number" min="1" step="100" value="1332"></label>
         </div>
       </div>
       <div class="sb-group hidden" id="tailing-group">
-        <div class="ctl-label">α テーリング <span class="val">個別 ON/OFF</span></div>
+        <div class="ctl-label" style="text-transform:none"><span data-i18n="spec.tailing">α tailing</span> <span class="val" data-i18n="spec.tailing.onoff">per term ON/OFF</span></div>
         <div class="chips" id="tail-chips">
-          <button data-tail="distance">距離（空気層）</button>
-          <button data-tail="filter">ろ紙潜り込み</button>
-          <button data-tail="mylar">マイラ膜</button>
+          <button data-tail="distance" data-i18n="tailing.distance">Distance (air layer)</button>
+          <button data-tail="filter" data-i18n="tailing.filter">Filter penetration</button>
+          <button data-tail="mylar" data-i18n="tailing.mylar">Mylar foil</button>
         </div>
         <div class="grid2" id="tail-params"></div>
       </div>
@@ -520,14 +531,14 @@
     <div class="panel chart-card">
       <div class="chart-head">
         <div>
-          <h2 id="spec-title">γ線スペクトル</h2>
+          <h2 id="spec-title" data-i18n="spec.title.gamma">γ-ray spectrum</h2>
           <p id="spec-sub">—</p>
         </div>
         <div class="chart-head-right">
-          <select class="exp-fmt" id="exp-fmt-spectrum" aria-label="エクスポート形式">
+          <select class="exp-fmt" id="exp-fmt-spectrum" data-i18n-aria="export.formatAria" aria-label="Export format">
             <option value="png">PNG</option><option value="pdf">PDF</option><option value="svg">SVG</option>
           </select>
-          <button class="btn" id="export-spectrum">エクスポート</button>
+          <button class="btn" id="export-spectrum" data-i18n="btn.export">Export</button>
           <div class="badge" id="spec-det-badge">—</div>
         </div>
       </div>
@@ -537,13 +548,13 @@
 
     <div class="panel peaks">
       <div>
-        <h2>主なピーク</h2>
-        <p class="sub" id="peak-sub">この時刻の活動度から算出した放出率。</p>
+        <h2 data-i18n="peaks.title">Main peaks</h2>
+        <p class="sub" id="peak-sub" data-i18n="peaks.sub">Emission rates from the activity at this time.</p>
       </div>
       <div class="peak-scroll">
         <table>
           <thead>
-            <tr><th>エネルギー</th><th>核種</th><th>放出率</th><th style="text-align:right">計数率</th><th style="text-align:right">活動度</th></tr>
+            <tr><th data-i18n="th.energy">Energy</th><th data-i18n="th.nuclide">Nuclide</th><th data-i18n="th.intensity">Emission</th><th style="text-align:right" data-i18n="th.countrate">Count rate</th><th style="text-align:right" data-i18n="th.activity">Activity</th></tr>
           </thead>
           <tbody id="peak-body"></tbody>
         </table>
@@ -551,35 +562,35 @@
     </div>
   </section>
 
-  <!-- ============================================================ 壊変図式 -->
+  <!-- ============================================================ decay scheme -->
   <section class="page" id="page-scheme">
     <div class="panel scheme-bar">
       <div class="seg" id="scheme-seg">
-        <button data-chain="rn222" class="on">Rn-222<small>ウラン系列</small></button>
-        <button data-chain="rn220">Rn-220<small>トリウム系列</small></button>
-        <button data-chain="rn219">Rn-219<small>アクチニウム系列</small></button>
+        <button data-chain="rn222" class="on">Rn-222<small data-i18n="chain.rn222.series">Uranium series</small></button>
+        <button data-chain="rn220">Rn-220<small data-i18n="chain.rn220.series">Thorium series</small></button>
+        <button data-chain="rn219">Rn-219<small data-i18n="chain.rn219.series">Actinium series</small></button>
       </div>
       <div class="scheme-legend">
-        <span><i style="background:var(--alpha)"></i>α壊変</span>
-        <span><i style="background:var(--beta)"></i>β⁻壊変</span>
-        <span><i style="background:var(--dim)"></i>安定</span>
-        <span>ノード: 核種・半減期／矢印: 主な放出線</span>
+        <span><i style="background:var(--alpha)"></i><span data-i18n="scheme.legend.alpha">α decay</span></span>
+        <span><i style="background:var(--beta)"></i><span data-i18n="scheme.legend.beta">β⁻ decay</span></span>
+        <span><i style="background:var(--dim)"></i><span data-i18n="scheme.legend.stable">Stable</span></span>
+        <span data-i18n="scheme.legend.note">Nodes: nuclide / half-life · Arrows: main emissions</span>
       </div>
     </div>
     <div class="panel scheme-split">
       <div class="scheme-wrap" id="scheme-wrap"></div>
       <aside class="scheme-side">
-        <h2>系列の内訳</h2>
+        <h2 data-i18n="scheme.side.title">Chain composition</h2>
         <p id="scheme-side-sub">—</p>
         <table>
           <thead>
-            <tr><th>核種</th><th>半減期</th><th>壊変</th><th>主な線</th><th style="text-align:right">γ/壊変</th></tr>
+            <tr><th data-i18n="th.nuclide">Nuclide</th><th data-i18n="th.halflife">Half-life</th><th data-i18n="th.decay">Decay</th><th data-i18n="th.mainline">Main lines</th><th style="text-align:right;text-transform:none" data-i18n="th.gammaPerDecay">γ/decay</th></tr>
           </thead>
           <tbody id="scheme-side-body"></tbody>
         </table>
         <div class="half-life-block">
-          <h2>半減期のスケール（対数軸）</h2>
-          <p>164 µs から 22 年まで 11 桁。同じ時間軸に載せられない理由がここにあります。</p>
+          <h2 data-i18n="ladder.title">Half-life scale (log axis)</h2>
+          <p data-i18n="ladder.note">164 µs to 22 y: 11 decades. This is why they cannot share one linear time axis.</p>
           <div id="half-life-chart"></div>
         </div>
       </aside>
@@ -588,6 +599,7 @@
 </main>
 
 <script src="/static/plotly.min.js"></script>
+<script src="/static/i18n.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

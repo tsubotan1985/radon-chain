@@ -18,7 +18,7 @@ from . import physics
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
-app = FastAPI(title="RadonChain API", version="1.0.0")
+app = FastAPI(title="RadonChain API", version="1.1.0")
 
 
 # ----------------------------------------------------------------------------- モデル
@@ -110,7 +110,12 @@ class SpectrumRequest(BaseModel):
 # ----------------------------------------------------------------------------- API
 @app.get("/api/health")
 def health() -> Dict[str, Any]:
-    return {"status": "ok", "service": "radon-chain", "chains": physics.chain_keys()}
+    return {
+        "status": "ok",
+        "service": "radon-chain",
+        "version": app.version,
+        "chains": physics.chain_keys(),
+    }
 
 
 @app.get("/api/chains")
@@ -145,6 +150,7 @@ def decay(req: DecayRequest) -> Dict[str, Any]:
     return {
         "chain": req.chain,
         "label": sys_.chain["label"],
+        "label_en": sys_.chain.get("label_en") or sys_.chain["label"],
         "mode": req.mode,
         "A0": req.A0,
         "supply": req.supply.model_dump(),
@@ -194,6 +200,7 @@ def spectrum(req: SpectrumRequest) -> Dict[str, Any]:
     return {
         "chain": req.chain,
         "label": sys_.chain["label"],
+        "label_en": sys_.chain.get("label_en") or sys_.chain["label"],
         "t_s": req.t_s,
         "radiation": req.radiation,
         "mode": req.mode,

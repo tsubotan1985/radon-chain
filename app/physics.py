@@ -382,14 +382,14 @@ def spectrum(
     if dtype == "custom":
         fwhm_kev = float(detector.get("fwhm_kev") or 5.0)
         e_ref_kev = float(detector.get("e_ref_kev") or 1000.0)
-        label = "カスタム"
+        label = "Custom"
     else:
         preset = DETECTOR_PRESETS.get(radiation, {}).get(dtype)
         if preset is None:
             preset = {"fwhm_kev": 5.0, "e_ref_kev": 1000.0}
         fwhm_kev = float(preset["fwhm_kev"])
         e_ref_kev = float(preset["e_ref_kev"])
-        label = {"si": "Si PIPS", "hpge": "HPGe", "nai": "NaI(Tl)", "none": "なし"}.get(dtype, dtype)
+        label = {"si": "Si PIPS", "hpge": "HPGe", "nai": "NaI(Tl)", "none": "None"}.get(dtype, dtype)
 
     data = sys_.data
     peaks: List[Dict[str, Any]] = []

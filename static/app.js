@@ -8,11 +8,11 @@ const SUP = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴
 const sup = (n) => String(n).split('').map((c) => SUP[c] || c).join('');
 
 const TIME_UNITS = [
-  { name: '年', short: 'y', s: 31557600 },
-  { name: '日', short: 'd', s: 86400 },
-  { name: '時間', short: 'h', s: 3600 },
-  { name: '分', short: 'min', s: 60 },
-  { name: '秒', short: 's', s: 1 },
+  { key: 'unit.year', short: 'y', s: 31557600 },
+  { key: 'unit.day', short: 'd', s: 86400 },
+  { key: 'unit.hour', short: 'h', s: 3600 },
+  { key: 'unit.minute', short: 'min', s: 60 },
+  { key: 'unit.second', short: 's', s: 1 },
 ];
 
 const PALETTE = {
@@ -61,15 +61,15 @@ const RAD_META = {
 
 const DETECTORS = {
   alpha: [
-    { v: 'si', label: 'Si PIPS — FWHM 20 keV @5.5 MeV' },
-    { v: 'hpge', label: 'HPGe — FWHM 15 keV @5.5 MeV' },
-    { v: 'custom', label: 'カスタム…' },
+    { v: 'si', labelKey: 'det.si' },
+    { v: 'hpge', labelKey: 'det.hpge.alpha' },
+    { v: 'custom', labelKey: 'det.custom' },
   ],
-  beta: [{ v: 'none', label: 'なし（形状近似のみ）' }],
+  beta: [{ v: 'none', labelKey: 'det.none' }],
   gamma: [
-    { v: 'hpge', label: 'HPGe — FWHM 1.5 keV @1332 keV' },
-    { v: 'nai', label: 'NaI(Tl) — 7% @662 keV' },
-    { v: 'custom', label: 'カスタム…' },
+    { v: 'hpge', labelKey: 'det.hpge.gamma' },
+    { v: 'nai', labelKey: 'det.nai' },
+    { v: 'custom', labelKey: 'det.custom' },
   ],
 };
 
@@ -111,7 +111,7 @@ function fmtNum(v, sig = 3) {
     const m = v.toExponential(1).split('e');
     return `${m[0]}×10${sup(parseInt(m[1], 10))}`;
   }
-  return v.toLocaleString('ja-JP', { maximumSignificantDigits: sig });
+  return fmtLocale(v, { maximumSignificantDigits: sig });
 }
 
 function fmtActivity(v) {
@@ -139,7 +139,7 @@ function fmtTime(t) {
   const u = TIME_UNITS.find((x) => a >= x.s) || TIME_UNITS[TIME_UNITS.length - 1];
   const v = t / u.s;
   const d = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
-  return `${v.toFixed(d)} ${u.name}`;
+  return `${v.toFixed(d)} ${I18N.t(u.key)}`;
 }
 
 function axisUnitFor(tmin, tmax) {
@@ -151,14 +151,30 @@ function axisUnitFor(tmin, tmax) {
 }
 
 function fmtHalfLife(s) {
-  if (s === null || s === undefined) return '安定';
+  if (s === null || s === undefined) return t('halflife.stable');
   if (s < 1e-3) return `${(s * 1e6).toPrecision(3)} µs`;
   if (s < 1) return `${(s * 1e3).toPrecision(3)} ms`;
   if (s < 90) return `${s.toPrecision(3)} s`;
-  if (s < 5400) return `${(s / 60).toPrecision(3)} 分`;
-  if (s < 172800) return `${(s / 3600).toPrecision(3)} 時間`;
-  if (s < 3.2e7) return `${(s / 86400).toPrecision(3)} 日`;
-  return `${(s / 31557600).toPrecision(3)} 年`;
+  if (s < 5400) return `${(s / 60).toPrecision(3)} ${t('unit.minute')}`;
+  if (s < 172800) return `${(s / 3600).toPrecision(3)} ${t('unit.hour')}`;
+  if (s < 3.2e7) return `${(s / 86400).toPrecision(3)} ${t('unit.day')}`;
+  return `${(s / 31557600).toPrecision(3)} ${t('unit.year')}`;
+}
+
+/** Chain label for the active locale (API returns label=ja, label_en=en). */
+function chainLabel(obj) {
+  if (!obj) return '';
+  return I18N.locale === 'en' && obj.label_en ? obj.label_en : (obj.label || '');
+}
+
+/** Detector display name for the active locale. */
+function detectorLabel(type, radiation) {
+  const rad = radiation || state.rad;
+  const keys = {
+    si: 'det.si', nai: 'det.nai', none: 'det.none', custom: 'det.custom',
+    hpge: rad === 'alpha' ? 'det.hpge.alpha' : 'det.hpge.gamma',
+  };
+  return t(keys[type] || 'det.custom');
 }
 
 function fmtTick(v) {
@@ -235,11 +251,11 @@ async function loadDecay() {
   try {
     res = await fetch('/api/decay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch (e) {
-    setStatus('API に接続できません');
+    setStatus(t('status.apiDown'));
     return;
   }
   if (seq !== decaySeq) return;
-  if (!res.ok) { setStatus(`計算エラー (${res.status})`); return; }
+  if (!res.ok) { setStatus(t('status.calcError', { status: res.status })); return; }
   state.decay = await res.json();
   if (seq !== decaySeq) return;
   renderTimeline();
@@ -338,7 +354,7 @@ function applyTheme(theme, { rerender = true } = {}) {
   try { localStorage.setItem('rc-theme', theme); } catch (e) { /* プライベートモード等 */ }
   const ico = $('#theme-ico'), lbl = $('#theme-label');
   if (ico) ico.textContent = theme === 'dark' ? '☾' : '☀';
-  if (lbl) lbl.textContent = theme === 'dark' ? 'ダーク' : 'ライト';
+  if (lbl) lbl.textContent = theme === 'dark' ? t('theme.dark') : t('theme.light');
   if (rerender) {
     renderTimeline();
     if (state.spec) renderSpectrum();
@@ -355,9 +371,9 @@ function renderTimeline() {
 
   if (state.totals) {
     const tot = [
-      { key: 'alpha', name: 'α 合計', color: '#ff5d5d', dash: 'dot' },
-      { key: 'beta', name: 'β 合計', color: '#4f94ff', dash: 'dot' },
-      { key: 'gamma', name: 'γ 放出率合計 (photon/s)', color: '#3fd47f', dash: 'dash' },
+      { key: 'alpha', name: t('timeline.total.alpha'), color: '#ff5d5d', dash: 'dot' },
+      { key: 'beta', name: t('timeline.total.beta'), color: '#4f94ff', dash: 'dot' },
+      { key: 'gamma', name: t('timeline.total.gamma'), color: '#3fd47f', dash: 'dash' },
     ];
     for (const t of tot) {
       traces.push({
@@ -382,7 +398,7 @@ function renderTimeline() {
       x: xs, y: d.activities[sym].map((v) => (v > 0 ? v : null)),
       type: 'scatter', mode: 'lines', name: sym,
       line: { color: st.color, width: 1.9, dash: st.dash, shape: 'linear' },
-      hovertemplate: `${sym}　%{y:.4~g} Bq<extra></extra>`,
+      hovertemplate: `${sym} %{y:.4~g} Bq<extra></extra>`,
     });
     // γ 放出核種には緑の点（大きさ ∝ 放出強度）
     if (n.gamma_yield > 0 && maxYield > 0) {
@@ -396,7 +412,7 @@ function renderTimeline() {
       traces.push({
         x: px, y: py, type: 'scatter', mode: 'markers', name: `${sym} γ`,
         marker: { color: 'rgba(74,222,128,.85)', size, line: { color: 'rgba(7,10,15,.9)', width: 0.8 } },
-        hovertemplate: `${sym}　γ ${n.gamma_yield.toFixed(3)} photon/壊変<br>%{y:.3~g} Bq<extra></extra>`,
+        hovertemplate: `${sym} γ ${n.gamma_yield.toFixed(3)} ${t('hover.gammaPerDecay')}<br>%{y:.3~g} Bq<extra></extra>`,
         showlegend: false,
       });
     }
@@ -404,8 +420,8 @@ function renderTimeline() {
 
   const ticks = timeTicks(d.times[0], d.times[d.times.length - 1], state.xlog);
   const yTitle = state.totals
-    ? '放射能 (Bq) / γ線放出率 (photon/s)'
-    : '放射能 (Bq)';
+    ? t('axis.activity')
+    : t('axis.activityOnly');
 
   // 桁が 20 以上に開くと読めなくなるので、最大値の 1e-9 未満は描かない
   let ymax = 0;
@@ -427,7 +443,7 @@ function renderTimeline() {
     showlegend: false,
     xaxis: {
       type: state.xlog ? 'log' : 'linear',
-      title: { text: '時間', font: { size: 11, color: c.axisTitle }, standoff: 10 },
+      title: { text: t('axis.time'), font: { size: 11, color: c.axisTitle }, standoff: 10 },
       gridcolor: c.grid, zeroline: false,
       tickfont: { size: 10, color: c.tick }, ticks: 'outside', tickcolor: c.tickLine, ticklen: 4,
       showspikes: true, spikecolor: c.spike, spikethickness: 1, spikedash: 'dot', spikemode: 'across',
@@ -449,9 +465,15 @@ function renderTimeline() {
     responsive: true, displaylogo: false, displayModeBar: false, scrollZoom: false,
   }).then(() => { fitPlot('plot-timeline'); watchPlots(); });
 
-  $('#chart-sub').textContent = `${d.label}　·　${state.mode === 'equilibrium' ? '平衡初期' : '純ガス初期'} A₀=${fmtActivity(state.A0)}`
-    + (state.supply.type !== 'none' ? `　·　供給 ${state.supply.type === 'constant' ? '一定' : '指数減衰'} ${fmtActivity(state.supply.rate_bq)}` : '')
-    + `　·　${d.times.length} 点`;
+  const modeTxt = t(state.mode === 'equilibrium' ? 'chart.sub.mode.equilibrium' : 'chart.sub.mode.pure');
+  const supplyTxt = state.supply.type === 'none'
+    ? ''
+    : ' · ' + t('chart.sub.supply', {
+      kind: t(`chart.sub.supply.${state.supply.type}`),
+      rate: fmtActivity(state.supply.rate_bq),
+    });
+  $('#chart-sub').textContent = `${chainLabel(d)} · ${modeTxt} A₀=${fmtActivity(state.A0)}${supplyTxt}`
+    + ` · ${t('chart.sub.points', { n: d.times.length })}`;
 
   renderLegend(cmap);
 }
@@ -466,7 +488,7 @@ function renderLegend(cmap) {
     const chip = document.createElement('button');
     chip.className = 'chip' + (state.hidden.has(sym) ? ' off' : '');
     chip.dataset.sym = sym;
-    chip.title = `${sym}　T½ = ${fmtHalfLife(n.half_life_s)}　${n.decay_mode}`;
+    chip.title = `${sym} · T½ = ${fmtHalfLife(n.half_life_s)} · ${t(`decayMode.${n.decay_mode}`)}`;
     const v = valueAt(sym, state.hoverT || d.times[d.times.length - 1]);
     chip.innerHTML = `<span class="swatch" style="background:${cmap[sym].color}"></span>`
       + `<span class="nm">${sym}</span><span class="vl">${fmtActivity(v)}</span>`;
@@ -480,7 +502,7 @@ function renderLegend(cmap) {
     const sep = document.createElement('div');
     sep.className = 'sep';
     box.appendChild(sep);
-    for (const [name, color] of [['α 合計', '#ff5d5d'], ['β 合計', '#4f94ff'], ['γ 放出率', '#3fd47f']]) {
+    for (const [name, color] of [[t('timeline.total.alpha'), '#ff5d5d'], [t('timeline.total.beta'), '#4f94ff'], [t('timeline.total.gammaShort'), '#3fd47f']]) {
       const s = document.createElement('span');
       s.className = 'chip';
       s.style.cursor = 'default';
@@ -490,9 +512,11 @@ function renderLegend(cmap) {
   }
 }
 
-function updateCursor(t) {
-  state.hoverT = t;
-  $('#cursor-time').textContent = t === null ? 'カーソル: —' : `カーソル: ${fmtTime(t)}`;
+function updateCursor(tv) {
+  state.hoverT = tv;
+  $('#cursor-time').textContent = tv === null
+    ? t('chart.cursorNone')
+    : t('chart.cursor', { t: fmtTime(tv) });
   if (!state.decay) return;
   const d = state.decay;
   const cmap = colorMap(state.chain);
@@ -501,7 +525,7 @@ function updateCursor(t) {
     const sym = chip.dataset.sym;
     const vl = chip.querySelector('.vl');
     if (!vl) continue;
-    const tt = t === null ? d.times[d.times.length - 1] : t;
+    const tt = tv === null ? d.times[d.times.length - 1] : tv;
     vl.textContent = fmtActivity(valueAt(sym, tt));
     const sw = chip.querySelector('.swatch');
     if (sw) sw.style.background = cmap[sym].color;
@@ -545,16 +569,16 @@ async function loadSpectrum() {
       mylar: { enabled: state.tailing.mylar.on, thickness_um: Number(state.tailing.mylar.thickness_um) || 0.9 },
     },
   };
-  $('#spec-status').innerHTML = '計算中…';
+  $('#spec-status').innerHTML = t('spec.status.calculating');
   let res;
   try {
     res = await fetch('/api/spectrum', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch (e) {
-    $('#spec-status').textContent = 'API に接続できません';
+    $('#spec-status').textContent = t('status.apiDown');
     return;
   }
   if (seq !== specSeq) return;
-  if (!res.ok) { $('#spec-status').textContent = `計算エラー (${res.status})`; return; }
+  if (!res.ok) { $('#spec-status').textContent = t('status.calcError', { status: res.status }); return; }
   state.spec = await res.json();
   if (seq !== specSeq) return;
   renderSpectrum();
@@ -589,7 +613,7 @@ function renderSpectrum() {
     type: 'scatter', mode: 'markers',
     marker: { size: 9, color: currentTheme() === 'light' ? 'rgba(0,0,0,0.01)' : 'rgba(255,255,255,0.012)', line: { width: 0 } },
     customdata: pk.map((p) => [p.nuclide, p.energy_kev, p.intensity * 100, p.activity_bq]),
-    hovertemplate: '<b>%{customdata[0]}</b>　%{customdata[1]:.1f} keV<br>放出率 %{customdata[2]:.3~g}%　活動 %{customdata[3]:.4~g} Bq<extra></extra>',
+    hovertemplate: `<b>%{customdata[0]}</b> %{customdata[1]:.1f} keV<br>${t('th.intensity')} %{customdata[2]:.3~g}% ${t('th.activity')} %{customdata[3]:.4~g} Bq<extra></extra>`,
     showlegend: false,
   };
 
@@ -632,14 +656,14 @@ function renderSpectrum() {
     showlegend: false,
     annotations,
     xaxis: {
-      title: { text: `エネルギー (MeV)`, font: { size: 11, color: c.axisTitle }, standoff: 10 },
+      title: { text: t('axis.energy'), font: { size: 11, color: c.axisTitle }, standoff: 10 },
       range: meta.range, gridcolor: c.grid, zeroline: false,
       tickfont: { size: 10, color: c.tick }, dtick: s.radiation === 'alpha' ? 0.5 : 0.2,
       ticks: 'outside', tickcolor: c.tickLine, ticklen: 4,
       showspikes: true, spikecolor: c.spike, spikethickness: 1, spikedash: 'dot',
     },
     yaxis: {
-      title: { text: '計数率 (counts/s/keV)', font: { size: 11, color: c.axisTitle }, standoff: 10 },
+      title: { text: t('axis.counts'), font: { size: 11, color: c.axisTitle }, standoff: 10 },
       gridcolor: c.grid, zeroline: false,
       tickfont: { size: 10, color: c.tick }, rangemode: 'tozero',
       range: [0, ymax > 0 ? ymax * 1.18 : 1], exponentformat: 'power',
@@ -650,27 +674,33 @@ function renderSpectrum() {
     responsive: true, displaylogo: false, displayModeBar: false,
   }).then(() => { fitPlot('plot-spectrum'); watchPlots(); });
 
-  const radName = { alpha: 'α線', beta: 'β線', gamma: 'γ線' }[s.radiation];
-  $('#spec-title').textContent = `${radName}スペクトル`;
-  $('#spec-sub').textContent = `${s.label}　·　t = ${fmtTime(s.t_s)}　·　${s.detector.label}`;
+  const detName = detectorLabel(s.detector.type, s.radiation);
+  $('#spec-title').textContent = t(`spec.title.${s.radiation}`);
+  $('#spec-sub').textContent = t('spec.sub', {
+    label: chainLabel(s), t: fmtTime(s.t_s), det: detName,
+  });
   $('#spec-det-badge').textContent = s.radiation === 'beta'
-    ? 'β 形状近似'
-    : `${s.detector.label} · FWHM ${s.detector.fwhm_kev.toPrecision(3)} keV @${s.detector.e_ref_kev} keV`;
+    ? t('spec.badge.betaApprox')
+    : t('spec.badge.detector', {
+      det: detName, fwhm: s.detector.fwhm_kev.toPrecision(3), eref: s.detector.e_ref_kev,
+    });
 
   const total = s.counts_per_kev.reduce((a, b) => a + b, 0) * (s.energy.length > 1 ? (s.energy[1] - s.energy[0]) : 0);
-  $('#spec-status').innerHTML = `全計数率 <b>${fmtRate(total)}</b><br>ピーク ${s.peaks.length} 本`;
+  $('#spec-status').innerHTML = t('spec.status.summary', { rate: fmtRate(total), n: s.peaks.length });
 
-  const t = s.tailing || {};
+  const tail = s.tailing || {};
   const tOn = [
-    t.distance?.enabled ? `距離 ${t.distance.distance_mm} mm（窓 r=${t.distance.radius_mm} mm）` : null,
-    t.filter?.enabled ? `ろ紙潜り込み HE-40T ${t.filter.layer_thickness_um} µm・λ=${t.filter.lambda_um} µm（5 µm 粒子）・ρ_eff=${t.filter.density_gcc} g/cm³` : null,
-    t.mylar?.enabled ? `マイラ膜 ${t.mylar.thickness_um} µm（散乱 σ 加算）` : null,
+    tail.distance?.enabled ? t('tailing.term.distance', { d: tail.distance.distance_mm, r: tail.distance.radius_mm }) : null,
+    tail.filter?.enabled ? t('tailing.term.filter', {
+      layer: tail.filter.layer_thickness_um, lambda: tail.filter.lambda_um, rho: tail.filter.density_gcc,
+    }) : null,
+    tail.mylar?.enabled ? t('tailing.term.mylar', { t: tail.mylar.thickness_um }) : null,
   ].filter(Boolean);
   const notes = {
-    alpha: 'α線は離散線をガウス畳み込みで表示。空気中での飛程が短いため、実際の測定では窓・厚みの影響を受けます。'
-      + (tOn.length ? `　テーリング適用: <b>${tOn.join('／')}</b>。低エネルギー側の裾は空気・ろ紙・箔の通過厚分布による近似です。` : ''),
-    beta: '<b>βは近似</b>：許容遷移の形状 f(E) ∝ √E (E<sub>max</sub>−E)² による連続スペクトル。検出器応答・禁制遷移・内部転換は考慮していません。',
-    gamma: 'γ線は離散線（放出率 = 1壊変あたりの光子数）をガウス畳み込み。自己吸収・全エネルギー効率は含みません。',
+    alpha: t('note.alpha')
+      + (tOn.length ? ' ' + t('note.tailing', { terms: tOn.join(' / ') }) : ''),
+    beta: t('note.beta'),
+    gamma: t('note.gamma'),
   };
   $('#spec-note').innerHTML = notes[s.radiation];
 
@@ -690,7 +720,7 @@ function renderPeaks(s, meta) {
     .filter((p) => p.energy_kev >= meta.range[0] * 1000 && p.energy_kev <= meta.range[1] * 1000)
     .slice(0, 20);
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="5" style="color:var(--dim)">この時刻に該当するピークはありません（活動度が十分でない可能性）。</td></tr>';
+    body.innerHTML = `<tr><td colspan="5" style="color:var(--dim)">${t('peaks.none')}</td></tr>`;
   }
   for (const p of rows) {
     const tr = document.createElement('tr');
@@ -700,7 +730,7 @@ function renderPeaks(s, meta) {
     const ec = p.centroid_kev ?? p.energy_kev;
     const shifted = Math.abs(ec - p.energy_kev) > 1.0;
     const e = s.radiation === 'beta' ? `≤ ${p.energy_kev.toFixed(0)}` : p.energy_kev.toFixed(0);
-    const sub = shifted ? `<span style="color:var(--dim);font-size:10px">（重心 ${ec.toFixed(0)}）</span>` : '';
+    const sub = shifted ? `<span style="color:var(--dim);font-size:10px">${t('peaks.centroid', { v: ec.toFixed(0) })}</span>` : '';
     tr.innerHTML = `<td class="num">${e} <span style="color:var(--dim);font-size:10px">keV</span>${sub}</td>`
       + `<td><span class="tag"><i style="background:${color}"></i>${p.nuclide}</span></td>`
       + `<td class="num">${(p.intensity * 100).toPrecision(3)} %</td>`
@@ -709,8 +739,8 @@ function renderPeaks(s, meta) {
     body.appendChild(tr);
   }
   $('#peak-sub').textContent = s.radiation === 'beta'
-    ? 'β は連続分布のため、端点（E_max）と分岐比を表示。'
-    : `t = ${fmtTime(s.t_s)} の活動度 × 放出率。上位 20 本。`;
+    ? t('peaks.sub.beta')
+    : t('peaks.sub.time', { t: fmtTime(s.t_s) });
 }
 
 /* ------------------------------------------------------------------ scheme */
@@ -843,10 +873,11 @@ function renderScheme() {
       g.appendChild(t3);
     }
     const tip = svgEl('title');
-    tip.textContent = `${sym}\n半減期 ${fmtHalfLife(nuc.half_life_s)}\n壊変モード ${mode}`
-      + ((nuc.alpha_lines || []).length ? `\nα線 ${nuc.alpha_lines.map((a) => `${a[0]} keV (${(a[1] * 100).toFixed(2)}%)`).join(', ')}` : '')
-      + (nuc.beta_max_kev ? `\nβ端点 ${nuc.beta_max_kev} keV` : '')
-      + ((nuc.gamma_lines || []).length ? `\nγ線 ${nuc.gamma_lines.map((a) => `${a[0]} keV`).join(', ')}` : '');
+    tip.textContent = `${sym}\n${t('scheme.tip.halflife', { v: fmtHalfLife(nuc.half_life_s) })}`
+      + `\n${t('scheme.tip.mode', { v: t(`decayMode.${mode}`) })}`
+      + ((nuc.alpha_lines || []).length ? `\n${t('scheme.tip.alpha', { v: nuc.alpha_lines.map((a) => `${a[0]} keV (${(a[1] * 100).toFixed(2)}%)`).join(', ') })}` : '')
+      + (nuc.beta_max_kev ? `\n${t('scheme.tip.betaEnd', { v: nuc.beta_max_kev })}` : '')
+      + ((nuc.gamma_lines || []).length ? `\n${t('scheme.tip.gamma', { v: nuc.gamma_lines.map((a) => `${a[0]} keV`).join(', ') })}` : '');
     g.appendChild(tip);
     svg.appendChild(g);
   }
@@ -860,12 +891,12 @@ function renderScheme() {
     const aLine = (n.alpha_lines || [])[0];
     const gy = (n.gamma_lines || []).reduce((a, b) => a + b[1], 0);
     const modeTag = n.decay_mode === 'stable'
-      ? '<span style="color:var(--dim)">安定</span>'
+      ? `<span style="color:var(--dim)">${t('scheme.stableTag')}</span>`
       : n.decay_mode === 'mixed'
         ? `<span style="color:var(--mix)">α ${(fa * 100).toFixed(2)}% / β⁻ ${(fb * 100).toFixed(2)}%</span>`
         : n.decay_mode === 'alpha' ? '<span style="color:var(--alpha)">α</span>' : '<span style="color:var(--beta)">β⁻</span>';
     const main = aLine
-      ? `α ${aLine[0]} keV${(n.alpha_lines || []).length > 1 ? ' ほか' : ''}`
+      ? `α ${aLine[0]} keV${(n.alpha_lines || []).length > 1 ? ' ' + t('scheme.others') : ''}`
       : (n.beta_max_kev ? `β⁻ ≤ ${Math.round(n.beta_max_kev)} keV` : '—');
     return `<tr><td class="sym">${sym}</td><td class="num">${fmtHalfLife(n.half_life_s)}</td>`
       + `<td>${modeTag}</td><td class="num" style="color:var(--text-2)">${main}</td>`
@@ -874,7 +905,9 @@ function renderScheme() {
   const body = $('#scheme-side-body');
   if (body) body.innerHTML = rows;
   const sub = $('#scheme-side-sub');
-  if (sub) sub.textContent = `${chain.label}　·　${members.length} 核種 / ${Math.max(0, members.length - 1)} 段`;
+  if (sub) sub.textContent = t('scheme.side.sub', {
+    label: chainLabel(chain), n: members.length, steps: Math.max(0, members.length - 1),
+  });
   renderHalfLifeLadder(chain);
 }
 
@@ -923,9 +956,9 @@ function renderHalfLifeLadder(chain) {
     svg.appendChild(lbl);
 
     if (n.half_life_s == null) {
-      const t = svgEl('text', { x: LEFT + 2, y: y + 12, fill: T().axisTitle, 'font-size': 9.5 });
-      t.textContent = '安定（それ以上壊変しない）';
-      svg.appendChild(t);
+      const stableTxt = svgEl('text', { x: LEFT + 2, y: y + 12, fill: T().axisTitle, 'font-size': 9.5 });
+      stableTxt.textContent = t('ladder.stable');
+      svg.appendChild(stableTxt);
       return;
     }
     const x2 = xs(n.half_life_s);
@@ -934,12 +967,12 @@ function renderHalfLifeLadder(chain) {
       fill: color, 'fill-opacity': 0.5, stroke: color, 'stroke-opacity': 0.55, 'stroke-width': 0.8,
     }));
     const near = x2 > W - 74;
-    const t = svgEl('text', {
+    const hlTxt = svgEl('text', {
       x: near ? x2 - 6 : x2 + 6, y: y + 12.5, fill: T().ladderText, 'font-size': 9,
       'text-anchor': near ? 'end' : 'start', 'font-family': 'ui-monospace, monospace',
     });
-    t.textContent = fmtHalfLife(n.half_life_s);
-    svg.appendChild(t);
+    hlTxt.textContent = fmtHalfLife(n.half_life_s);
+    svg.appendChild(hlTxt);
   });
 
   box.innerHTML = '';
@@ -1012,7 +1045,7 @@ function updateDetectorOptions() {
   sel.innerHTML = '';
   for (const o of opts) {
     const el = document.createElement('option');
-    el.value = o.v; el.textContent = o.label;
+    el.value = o.v; el.textContent = t(o.labelKey);
     sel.appendChild(el);
   }
   const cur = state.det[state.rad] || opts[0].v;
@@ -1034,9 +1067,22 @@ function syncCustomDetInputs() {
   $('#det-eref').value = String(c.e_ref_kev);
 }
 
+/* ------------------------------------------------------------------ language */
+function switchLocale(code) {
+  I18N.setLocale(code).then(() => {
+    // Static markup is translated by applyStatic(); rerender what is derived from it.
+    applyTheme(currentTheme(), { rerender: true });
+    updateModeHint();
+    updateSupplyHint();
+    updateDetectorOptions();
+    renderTailParams();
+    updateCursor(state.hoverT);
+  }).catch((err) => console.error('i18n:', err));
+}
+
 function init() {
   // タブ
-  $$('.tab').forEach((t) => t.addEventListener('click', () => setPage(t.dataset.page)));
+  $$('.tab').forEach((tab) => tab.addEventListener('click', () => setPage(tab.dataset.page)));
 
   // 系列
   $$('#chain-seg button').forEach((b) => b.addEventListener('click', () => {
@@ -1183,6 +1229,9 @@ function init() {
   $('#theme-toggle').addEventListener('click', () => {
     applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   });
+
+  // 表示言語
+  $$('#lang-seg button').forEach((b) => b.addEventListener('click', () => switchLocale(b.dataset.lang)));
   applyTheme(currentTheme(), { rerender: false });
 
   $('#export-timeline').addEventListener('click', () => exportFigure('timeline'));
@@ -1207,18 +1256,12 @@ function init() {
 }
 
 function updateModeHint() {
-  if (state.mode === 'equilibrium') {
-    $('#mode-hint').innerHTML = '短寿命娘核を親と同活動度（過渡平衡）で開始。Pb-210 以下は 0 から成長します。';
-  } else {
-    $('#mode-hint').innerHTML = 'ガスのみ A₀ で開始し、娘核は 0 から生成させます。';
-  }
+  $('#mode-hint').innerHTML = t(state.mode === 'equilibrium' ? 'hint.equilibrium' : 'hint.pure');
 }
 
 function updateSupplyHint() {
   const el = $('#supply-hint');
-  if (state.supply.type === 'none') el.textContent = '閉鎖系。流入なしで expm(A t) の厳密解。';
-  else if (state.supply.type === 'constant') el.textContent = '一定レートでガスを供給（Bq = atoms/s）。';
-  else el.textContent = '時定数 τ で指数減衰する供給。実測の換気・リークの近似に。';
+  el.textContent = t(`hint.supply.${state.supply.type}`);
 }
 
 /* ------------------------------------------------------------------ エクスポート */
@@ -1228,7 +1271,7 @@ async function exportFigure(kind) {
   const fmt = $(`#exp-fmt-${kind}`).value;
   const btn = $(`#export-${kind}`);
   const label = btn.textContent;
-  btn.textContent = '生成中…'; btn.disabled = true;
+  btn.textContent = t('btn.export.generating'); btn.disabled = true;
   try {
     const res = await fetch('/api/export/figure', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1245,7 +1288,7 @@ async function exportFigure(kind) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     btn.textContent = label;
   } catch (e) {
-    btn.textContent = '失敗';
+    btn.textContent = t('btn.export.failed');
     setTimeout(() => { btn.textContent = label; }, 1500);
   } finally {
     btn.disabled = false;
@@ -1255,16 +1298,16 @@ async function exportFigure(kind) {
 /* ------------------------------------------------------------------ αテーリング UI */
 const TAIL_FIELDS = {
   distance: [
-    { key: 'distance_mm', label: '距離 (mm, ≤10)', step: 0.5, min: 0.5, max: 10 },
-    { key: 'radius_mm', label: '窓半径 (mm)', step: 0.5, min: 0.5 },
+    { key: 'distance_mm', labelKey: 'tail.distance_mm', step: 0.5, min: 0.5, max: 10 },
+    { key: 'radius_mm', labelKey: 'tail.radius_mm', step: 0.5, min: 0.5 },
   ],
   filter: [
-    { key: 'layer_thickness_um', label: '層厚 (µm, HE-40T=40)', step: 5, min: 1 },
-    { key: 'lambda_um', label: '侵入長 λ (µm, 5µm粒子)', step: 1, min: 0.5 },
-    { key: 'density_gcc', label: '有効密度 (g/cm³)', step: 0.01, min: 0.01 },
+    { key: 'layer_thickness_um', labelKey: 'tail.layer_thickness_um', step: 5, min: 1 },
+    { key: 'lambda_um', labelKey: 'tail.lambda_um', step: 1, min: 0.5 },
+    { key: 'density_gcc', labelKey: 'tail.density_gcc', step: 0.01, min: 0.01 },
   ],
   mylar: [
-    { key: 'thickness_um', label: '厚さ (µm)', step: 0.1, min: 0.1 },
+    { key: 'thickness_um', labelKey: 'tail.thickness_um', step: 0.1, min: 0.1 },
   ],
 };
 
@@ -1272,23 +1315,23 @@ function renderTailParams() {
   const box = $('#tail-params');
   box.innerHTML = '';
   for (const [name, fields] of Object.entries(TAIL_FIELDS)) {
-    const t = state.tailing[name];
-    if (!t.on) continue;
+    const cur = state.tailing[name];
+    if (!cur.on) continue;
     for (const f of fields) {
       const label = document.createElement('label');
       label.className = 'mini';
-      label.textContent = f.label;
+      label.textContent = t(f.labelKey);
       const input = document.createElement('input');
       input.type = 'number';
       input.min = String(f.min);
       if (f.max) input.max = String(f.max);
       input.step = String(f.step);
-      input.value = String(t[f.key]);
+      input.value = String(cur[f.key]);
       input.addEventListener('input', debounce(() => {
         let v = parseFloat(input.value);
         if (!isFinite(v) || v < f.min) return;
         if (f.max) v = Math.min(v, f.max);
-        t[f.key] = v; loadSpectrum();
+        cur[f.key] = v; loadSpectrum();
       }, 300));
       label.appendChild(input);
       box.appendChild(label);
@@ -1315,10 +1358,16 @@ function initTailingUI() {
 /* ------------------------------------------------------------------ boot */
 window.addEventListener('DOMContentLoaded', async () => {
   try {
+    await I18N.init();
+  } catch (e) {
+    /* keep the English markup if a catalogue cannot be loaded */
+    console.error('i18n:', e);
+  }
+  try {
     const res = await fetch('/api/chains');
     state.data = await res.json();
   } catch (e) {
-    document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;color:#ff6b6b">核データの読み込みに失敗しました。API が起動しているか確認してください。</div>';
+    document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif;color:#ff6b6b">${t('app.bootError')}</div>`;
     return;
   }
   init();

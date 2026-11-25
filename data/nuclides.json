@@ -4,18 +4,21 @@
   "chains": {
     "rn222": {
       "label": "ラドン Rn-222（ウラン系列）",
+      "label_en": "Radon Rn-222 (uranium series)",
       "gas": "Rn-222",
       "members": ["Rn-222", "Po-218", "Pb-214", "Bi-214", "Po-214", "Pb-210", "Bi-210", "Po-210", "Pb-206"],
       "equilibrium_A0": {"Rn-222": 10000, "Po-218": 10000, "Pb-214": 10000, "Bi-214": 10000, "Po-214": 10000}
     },
     "rn220": {
       "label": "トロン Rn-220（トリウム系列）",
+      "label_en": "Thoron Rn-220 (thorium series)",
       "gas": "Rn-220",
       "members": ["Rn-220", "Po-216", "Pb-212", "Bi-212", "Po-212", "Tl-208", "Pb-208"],
       "equilibrium_A0": {"Rn-220": 10000, "Po-216": 10000, "Pb-212": 10000, "Bi-212": 10000, "Po-212": 6406, "Tl-208": 3594}
     },
     "rn219": {
       "label": "アクチノン Rn-219（アクチニウム系列）",
+      "label_en": "Actinon Rn-219 (actinium series)",
       "gas": "Rn-219",
       "members": ["Rn-219", "Po-215", "Pb-211", "Bi-211", "Po-211", "Tl-207", "Pb-207"],
       "equilibrium_A0": {"Rn-219": 10000, "Po-215": 10000, "Pb-211": 10000, "Bi-211": 10000, "Tl-207": 9972, "Po-211": 28}

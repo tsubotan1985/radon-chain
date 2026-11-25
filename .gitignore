@@ -6,6 +6,9 @@ __pycache__/
 *.pyc
 .venv/
 
+# ビルド時に Dockerfile が site-packages から同梱する（コミットしない）
+/static/plotly.min.js
+
 # OS
 .DS_Store
 Thumbs.db

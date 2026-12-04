@@ -14,11 +14,12 @@ from pydantic import BaseModel, Field, field_validator
 
 from . import export as export_mod
 from . import physics
+from . import rntn
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
-app = FastAPI(title="RadonChain API", version="1.1.0")
+app = FastAPI(title="RadonChain API", version="1.2.0")
 
 
 # ----------------------------------------------------------------------------- モデル
@@ -87,6 +88,26 @@ class Tailing(BaseModel):
     distance: TailingDistance = Field(default_factory=TailingDistance)
     filter: TailingFilter = Field(default_factory=TailingFilter)
     mylar: TailingMylar = Field(default_factory=TailingMylar)
+
+
+class RntnPoint(BaseModel):
+    t_min: float = Field(..., ge=0.0)
+    cpm: float = Field(..., ge=0.0)
+    interval_min: Optional[float] = Field(None, gt=0.0)
+
+
+class RntnRequest(BaseModel):
+    """Input echo for /api/rntn/export.xlsx (same body as the analysis)."""
+
+    points: List[RntnPoint] = Field(..., min_length=4)
+    sampling_min: float = Field(60.0, ge=0.0, le=100000.0)
+    delay_min: float = Field(10.0, ge=0.0, le=100000.0)
+    background_cpm: Optional[float] = Field(0.0, ge=0.0, le=1e6)
+    fit_background: bool = False
+    flow_lpm: Optional[float] = Field(None, gt=0.0, le=1e6)
+    efficiency: float = Field(1.0, gt=0.0, le=1.0)
+    equilibrium_at_end: bool = False
+    locale: Literal["en", "ja"] = "en"
 
 
 class SpectrumRequest(BaseModel):
@@ -234,6 +255,64 @@ def export_figure(req: ExportRequest) -> Response:
         media_type=media,
         headers={"Content-Disposition": f'attachment; filename="radonchain-{req.kind}-{chain}.{req.format}"'},
     )
+
+
+# ----------------------------------------------------------------------------- Rn/Tn 比
+def _run_rntn(req: RntnRequest) -> Dict[str, Any]:
+    try:
+        return rntn.analyze(
+            points=[p.model_dump() for p in req.points],
+            sampling_min=req.sampling_min,
+            delay_min=req.delay_min,
+            background_cpm=req.background_cpm,
+            fit_background=req.fit_background,
+            flow_lpm=req.flow_lpm,
+            efficiency=req.efficiency,
+            equilibrium_at_end=req.equilibrium_at_end,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/rntn/analyze")
+def rntn_analyze(req: RntnRequest) -> Dict[str, Any]:
+    """Gross-alpha decay of a dust filter -> Rn / Tn progeny ratio."""
+    return _run_rntn(req)
+
+
+@app.post("/api/rntn/export.xlsx")
+def rntn_export(req: RntnRequest) -> Response:
+    result = _run_rntn(req)
+    blob = rntn.build_workbook(result, locale=req.locale)
+    return Response(
+        content=blob,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="radonchain-rntn.xlsx"'},
+    )
+
+
+@app.get("/api/rntn/sample")
+def rntn_sample(
+    rn_bq: float = 30.0,
+    tn_bq: float = 15.0,
+    span_min: int = 120,
+    delay_min: float = 10.0,
+    background_cpm: float = 1.5,
+) -> Dict[str, Any]:
+    """Synthetic measurement (known ratio) for the sample button."""
+    points = rntn.sample_points(
+        rn_bq=rn_bq,
+        tn_bq=tn_bq,
+        delay_min=delay_min,
+        n_points=max(4, min(int(span_min), 2000)),
+        background_cpm=background_cpm,
+    )
+    return {
+        "points": points,
+        "sampling_min": 60.0,
+        "delay_min": delay_min,
+        "background_cpm": background_cpm,
+    }
 
 
 # ----------------------------------------------------------------------------- 静的配信

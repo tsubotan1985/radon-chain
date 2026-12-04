@@ -96,6 +96,8 @@ const state = {
   },
   custom: { alpha: { fwhm_kev: 20, e_ref_kev: 5500 }, gamma: { fwhm_kev: 1.5, e_ref_kev: 1332 } },
   specT: 3600,
+  rntn: null,
+  rntnBody: null,
   data: null,
   decay: null,
   spec: null,
@@ -993,6 +995,8 @@ function setPage(name) {
     requestAnimationFrame(() => { if (window.Plotly) Plotly.Plots.resize('plot-spectrum'); });
   } else if (name === 'scheme') {
     renderScheme();
+  } else if (name === 'rntn') {
+    if (state.rntn) requestAnimationFrame(() => { if (window.Plotly) Plotly.Plots.resize('plot-rntn'); });
   }
   history.replaceState(null, '', `#${name}`);
 }
@@ -1077,6 +1081,7 @@ function switchLocale(code) {
     updateDetectorOptions();
     renderTailParams();
     updateCursor(state.hoverT);
+    if (state.rntn) renderRntn();
   }).catch((err) => console.error('i18n:', err));
 }
 
@@ -1232,6 +1237,35 @@ function init() {
 
   // 表示言語
   $$('#lang-seg button').forEach((b) => b.addEventListener('click', () => switchLocale(b.dataset.lang)));
+
+  // Rn/Tn 比
+  $('#rntn-file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const { rows, firstT } = parseRntnText(text, $('#rntn-tunit').value);
+    if (rows.length < 4) { setRntnStatus(t('rntn.status.badData')); e.target.value = ''; return; }
+    if (firstT > 0 && !(parseFloat($('#rntn-delay').value) > 0)) {
+      $('#rntn-delay').value = String(Math.round(firstT * 10) / 10);
+    }
+    setRntnData(rows);
+    e.target.value = '';
+  });
+  $('#rntn-sample').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/rntn/sample');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setRntnData(data.points, data);
+    } catch (e) {
+      setRntnStatus(t('status.apiDown'));
+    }
+  });
+  $('#rntn-run').addEventListener('click', runRntn);
+  $('#rntn-export').addEventListener('click', exportRntn);
+  for (const id of ['#rntn-tg-fitbg', '#rntn-tg-eq']) {
+    $(id).addEventListener('click', () => $(id).classList.toggle('on'));
+  }
   applyTheme(currentTheme(), { rerender: false });
 
   $('#export-timeline').addEventListener('click', () => exportFigure('timeline'));
@@ -1353,6 +1387,227 @@ function initTailingUI() {
     });
   });
   renderTailParams();
+}
+
+/* ------------------------------------------------------------------ Rn/Tn ratio */
+const RN_UNIT_MIN = { min: 1, s: 1 / 60, h: 60 };
+
+/** Parse "elapsed, cpm[, interval]" rows. The first row is the start of counting. */
+function parseRntnText(text, unit) {
+  const f = RN_UNIT_MIN[unit] ?? 1;
+  const num = (v) => parseFloat(String(v).replace(',', '.'));
+  const rows = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s || s.startsWith('#')) continue;
+    const tok = s.split(/[,\t;]+|\s+/).filter((x) => x !== '');
+    if (tok.length < 2) continue;
+    const a = num(tok[0]);
+    const b = num(tok[1]);
+    if (!isFinite(a) || !isFinite(b)) continue;
+    const c = tok.length > 2 ? num(tok[2]) : NaN;
+    rows.push({ t_min: a * f, cpm: b, interval_min: isFinite(c) && c > 0 ? c * f : undefined });
+  }
+  rows.sort((p, q) => p.t_min - q.t_min);
+  const firstT = rows.length ? rows[0].t_min : 0;
+  if (firstT !== 0) {
+    for (const r of rows) r.t_min = Math.max(0, Math.round((r.t_min - firstT) * 1e6) / 1e6);
+  }
+  return { rows, firstT };
+}
+
+function setRntnStatus(msg) {
+  const el = $('#rntn-sub');
+  if (el) el.textContent = msg;
+}
+
+function setRntnData(rows, meta = null) {
+  if (!rows || rows.length < 4) { setRntnStatus(t('rntn.status.badData')); return; }
+  $('#rntn-paste').value = rows
+    .map((r) => `${(+r.t_min).toFixed(2)},${r.cpm}${r.interval_min ? ',' + r.interval_min : ''}`)
+    .join('\n');
+  $('#rntn-tunit').value = 'min';
+  if (meta) {
+    if (meta.sampling_min != null) $('#rntn-sampling').value = String(meta.sampling_min);
+    if (meta.delay_min != null) $('#rntn-delay').value = String(meta.delay_min);
+    if (meta.background_cpm != null) $('#rntn-bg').value = String(meta.background_cpm);
+  }
+  state.rntn = null;
+  state.rntnBody = null;
+  $('#rntn-export').disabled = true;
+  $('#rntn-badge').textContent = '—';
+  setRntnStatus(t('rntn.status.loaded', { n: rows.length }));
+}
+
+function rntnBody() {
+  const parsed = parseRntnText($('#rntn-paste').value, $('#rntn-tunit').value);
+  const rows = parsed.rows;
+  if (rows.length < 4) return null;
+  const num = (sel, dflt) => {
+    const v = parseFloat($(sel).value);
+    return isFinite(v) ? v : dflt;
+  };
+  const fitBg = $('#rntn-tg-fitbg').classList.contains('on');
+  const flowRaw = $('#rntn-flow').value.trim();
+  const flow = flowRaw === '' ? null : parseFloat(flowRaw);
+  return {
+    points: rows,
+    sampling_min: Math.max(num('#rntn-sampling', 60), 0),
+    delay_min: Math.max(num('#rntn-delay', 10), 0),
+    background_cpm: fitBg ? null : Math.max(num('#rntn-bg', 0), 0),
+    fit_background: fitBg,
+    flow_lpm: isFinite(flow) && flow > 0 ? flow : null,
+    efficiency: Math.min(Math.max(num('#rntn-eff', 1), 1e-4), 1),
+    equilibrium_at_end: $('#rntn-tg-eq').classList.contains('on'),
+  };
+}
+
+async function runRntn() {
+  const body = rntnBody();
+  if (!body) { setRntnStatus(t('rntn.status.badData')); return; }
+  setRntnStatus(t('rntn.status.calculating'));
+  try {
+    const res = await fetch('/api/rntn/analyze', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!res.ok) { setRntnStatus(t('rntn.status.error', { status: res.status })); return; }
+    state.rntn = await res.json();
+    state.rntnBody = body;
+    renderRntn();
+  } catch (e) {
+    setRntnStatus(t('status.apiDown'));
+  }
+}
+
+function rntnWarnings(list) {
+  const fmt = (code, w) => {
+    if (code === 'not_detected') return t(`rntn.warn.${code}`, { which: String(w.value || '').toUpperCase() });
+    if (code === 'low_count_rate') return t(`rntn.warn.${code}`, { v: Number(w.value).toFixed(1) });
+    if (code === 'short_span') return t(`rntn.warn.${code}`, { v: Number(w.value).toFixed(0) });
+    if (code === 'high_correlation') return t(`rntn.warn.${code}`, { v: Number(Math.abs(w.value)).toFixed(3) });
+    if (code === 'background_large') return t(`rntn.warn.${code}`, { v: Number(w.value).toFixed(1) });
+    return t(`rntn.warn.${code}`);
+  };
+  if (!list.length) return '';
+  return `<ul class="rntn-warn">${list.map((w) => `<li>⚠ ${fmt(w.code, w)}</li>`).join('')}</ul>`;
+}
+
+function renderRntn() {
+  const r = state.rntn;
+  if (!r) return;
+  const cur = r.curves;
+  const f = r.fit;
+  const c = T();
+
+  const traces = [
+    {
+      x: cur.t_min, y: cur.measured, mode: 'markers', name: t('rntn.points'),
+      marker: { size: 4.5, color: '#5aa2ff', line: { width: 0 } },
+      hovertemplate: '%{x:.1f} min · %{y:.1f} cpm<extra></extra>',
+    },
+    {
+      x: cur.t_min, y: cur.fitted, mode: 'lines', name: t('rntn.fit'),
+      line: { color: '#3ddbc4', width: 2.2 }, hoverinfo: 'skip',
+    },
+    {
+      x: cur.t_min, y: cur.rn, mode: 'lines', name: t('rntn.comp.rn'),
+      line: { color: '#ff6b6b', width: 1.5, dash: 'dash' }, hoverinfo: 'skip',
+    },
+    {
+      x: cur.t_min, y: cur.tn, mode: 'lines', name: t('rntn.comp.tn'),
+      line: { color: '#ffab5e', width: 1.5, dash: 'dot' }, hoverinfo: 'skip',
+    },
+  ];
+  if (f.background_cpm > 0) {
+    traces.push({
+      x: cur.t_min, y: cur.background, mode: 'lines', name: t('rntn.comp.bg'),
+      line: { color: '#8d9db1', width: 1, dash: 'dashdot' }, hoverinfo: 'skip',
+    });
+  }
+
+  const ymax = Math.max(...cur.measured, ...cur.fitted, 1);
+  const positives = cur.measured.filter((v) => v > 0);
+  const ymin = positives.length ? Math.min(...positives) : 1;
+  const floor = Math.max(Math.min(ymin, f.background_cpm > 0 ? f.background_cpm : ymin) * 0.6, 0.2);
+  const layout = {
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: c.plotBg,
+    margin: { l: 92, r: 18, t: 10, b: 52 },
+    font: { family: '-apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif', size: 11, color: c.axisFont },
+    hovermode: 'closest',
+    hoverlabel: { bgcolor: c.hoverBg, bordercolor: c.hoverBorder, font: { size: 11, color: c.hoverText, family: 'ui-monospace, monospace' } },
+    showlegend: true,
+    legend: { orientation: 'h', x: 0, y: 1.14, font: { size: 10 }, bgcolor: 'rgba(0,0,0,0)' },
+    xaxis: {
+      title: { text: t('axis.minutes'), font: { size: 11, color: c.axisTitle }, standoff: 8 },
+      gridcolor: c.grid, zeroline: false, rangemode: 'tozero',
+      tickfont: { size: 10, color: c.tick }, ticks: 'outside', tickcolor: c.tickLine, ticklen: 4,
+    },
+    yaxis: {
+      type: 'log',
+      title: { text: t('axis.cpm'), font: { size: 11, color: c.axisTitle }, standoff: 8 },
+      gridcolor: c.grid, zeroline: false,
+      range: [Math.log10(floor), Math.log10(Math.max(ymax * 1.35, floor * 10))],
+      exponentformat: 'power', showexponent: 'all',
+      tickfont: { size: 10, color: c.tick }, ticks: 'outside', tickcolor: c.tickLine, ticklen: 4,
+    },
+  };
+  Plotly.react('plot-rntn', traces, layout, {
+    responsive: true, displaylogo: false, displayModeBar: false,
+  }).then(() => { fitPlot('plot-rntn'); watchPlots(); });
+
+  $('#rntn-badge').textContent = t('rntn.status.ok', {
+    n: f.n_points,
+    t0: Number(cur.t_min[0]).toFixed(0),
+    t1: Number(cur.t_min[cur.t_min.length - 1]).toFixed(0),
+  });
+  setRntnStatus(t('rntn.chart.sub'));
+
+  const ratio = f.ratio_tn_rn;
+  const ci = f.ratio_ci;
+  const stat = (k, v, u = '', cls = '') => `<div class="stat ${cls}"><div class="k">${k}</div><div class="v">${v}</div>${u ? `<div class="u">${u}</div>` : ''}</div>`;
+  const cards = [];
+  cards.push(stat(t('rntn.ratio'), isFinite(ratio) ? Number(ratio).toFixed(3) : '—',
+    (ci ? `${t('rntn.ratio.ci')} ${Number(ci[0]).toFixed(3)}–${Number(ci[1]).toFixed(3)} · ${t('rntn.ratio.note')}` : t('rntn.ratio.note')), 'hero'));
+  cards.push(stat(t('rntn.share'), isFinite(f.rn_share) ? `${(f.rn_share * 100).toFixed(1)} %` : '—'));
+  cards.push(stat(t('rntn.d.rn'), fmtActivity(f.d_rn_bq)));
+  cards.push(stat(t('rntn.d.tn'), fmtActivity(f.d_tn_bq)));
+  cards.push(stat(t('rntn.alpha.start'), `${fmtActivity(r.alpha_at_start.rn_bq)} / ${fmtActivity(r.alpha_at_start.tn_bq)}`, t('rntn.alpha.start.sub')));
+  if (r.concentrations) {
+    cards.push(stat(t('rntn.conc'), `${fmtActivity(r.concentrations.rn_bq_m3)} / ${fmtActivity(r.concentrations.tn_bq_m3)}`, `Bq/m³ · ${t('rntn.conc.sub')}`));
+  }
+  cards.push(stat(t('rntn.r2'), Number(f.r_squared).toFixed(4), `${f.n_points} pt · ${f.background_fitted ? t('rntn.bg.fit') : `${t('rntn.comp.bg')} ${Number(f.background_cpm).toFixed(2)}`}`));
+
+  $('#rntn-results').innerHTML = `<div class="stats">${cards.join('')}</div>${rntnWarnings(r.warnings)}`;
+  $('#rntn-export').disabled = false;
+}
+
+async function exportRntn() {
+  if (!state.rntn || !state.rntnBody) return;
+  const btn = $('#rntn-export');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t('rntn.export.busy');
+  try {
+    const res = await fetch('/api/rntn/export.xlsx', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...state.rntnBody, locale: I18N.locale }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const d = new Date();
+    const ts = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `radonchain-rntn-${ts}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) {
+    setRntnStatus(t('rntn.status.error', { status: 0 }));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('rntn.export');
+  }
 }
 
 /* ------------------------------------------------------------------ boot */

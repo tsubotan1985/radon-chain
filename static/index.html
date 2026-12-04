@@ -164,6 +164,27 @@
   #page-timeline{grid-template-columns:298px minmax(0,1fr); gap:14px}
   #page-spectrum{grid-template-rows:auto minmax(340px,1fr) 208px; gap:14px; overflow-y:auto}
   #page-scheme{grid-template-rows:auto minmax(0,1fr); gap:14px}
+  #page-rntn{grid-template-columns:340px minmax(0,1fr); gap:14px; overflow-y:auto}
+  .rntn-main{display:grid; grid-template-rows:minmax(300px,1fr) auto; gap:14px; min-height:0}
+  .rntn-file-row{display:flex; gap:8px; margin-bottom:8px}
+  .rntn-file-row .btn{flex:1; text-align:center; padding:6px 8px}
+  .rntn-text{width:100%; background:var(--panel-2); border:1px solid var(--border-2); color:var(--text);
+    border-radius:var(--r-sm); padding:8px 10px; font-family:var(--mono); font-size:11.5px; line-height:1.5;
+    resize:vertical; outline:none; margin-top:2px}
+  .rntn-text:focus{border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(61,219,196,.1)}
+  .run-btn{width:100%; margin-top:8px; padding:9px 13px}
+  .run-btn:disabled{opacity:.45; cursor:not-allowed}
+  .rntn-results{padding:14px 16px}
+  .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); gap:10px}
+  .stat{border:1px solid var(--border); border-radius:12px; padding:10px 12px; background:var(--panel-2)}
+  .stat .k{font-size:9.5px; letter-spacing:.09em; color:var(--dim)}
+  .stat .v{font-family:var(--mono); font-size:17px; margin-top:3px; color:var(--text)}
+  .stat .u{font-size:10.5px; color:var(--muted); margin-top:1px}
+  .stat.hero{border-color:rgba(61,219,196,.45); background:var(--accent-soft)}
+  .stat.hero .v{color:var(--accent); font-size:23px}
+  .rntn-warn{margin:12px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px}
+  .rntn-warn li{font-size:11.5px; color:var(--mix); line-height:1.5}
+  .rntn-empty{font-size:12px; color:var(--dim); padding:6px 2px}
 
   .panel{
     background:linear-gradient(180deg, var(--panel), var(--panel-2));
@@ -366,6 +387,9 @@
     #page-timeline{grid-template-columns:1fr}
     #page-spectrum{grid-template-rows:auto 520px auto}
     .scheme-split{grid-template-columns:1fr}
+    #page-rntn{grid-template-columns:1fr}
+    .rntn-main{grid-template-rows:minmax(320px,1fr) auto}
+    .rntn-results{max-height:none}
     .scheme-side{border-left:0; border-top:1px solid var(--border)}
     .peaks{grid-template-columns:1fr}
     .plot{min-height:420px}
@@ -385,6 +409,7 @@
     <button class="tab active" data-page="timeline" role="tab" data-i18n="tab.timeline">Time evolution</button>
     <button class="tab" data-page="spectrum" role="tab" data-i18n="tab.spectrum">Spectrum</button>
     <button class="tab" data-page="scheme" role="tab" data-i18n="tab.scheme">Decay scheme</button>
+    <button class="tab" data-page="rntn" role="tab" data-i18n="tab.rntn">Rn/Tn ratio</button>
   </nav>
   <div class="topbar-right">
     <div class="seg lang-seg" id="lang-seg" role="group" data-i18n-aria="lang.aria" aria-label="Language">
@@ -558,6 +583,72 @@
           </thead>
           <tbody id="peak-body"></tbody>
         </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ Rn/Tn ratio -->
+  <section class="page" id="page-rntn">
+    <aside class="panel controls">
+      <div class="ctl-group">
+        <div class="ctl-label" data-i18n="rntn.data">Measurement data</div>
+        <div class="rntn-file-row">
+          <label class="btn"><span data-i18n="rntn.file">Load CSV / TSV</span><input id="rntn-file" type="file" accept=".csv,.tsv,.txt,text/plain" hidden></label>
+          <button class="btn" id="rntn-sample" data-i18n="rntn.sample">Load sample</button>
+        </div>
+        <textarea id="rntn-paste" class="rntn-text" rows="6" spellcheck="false" data-i18n-placeholder="rntn.paste.ph" placeholder="elapsed_min,cpm&#10;0,412&#10;1,395"></textarea>
+        <p class="hint" data-i18n="rntn.hint.data">One row per counting interval: elapsed time and count rate. Optional third column: interval length. The first row is taken as the start of counting.</p>
+        <div class="input-row" style="margin-top:8px;gap:10px">
+          <span class="mini" style="flex:none;margin:0" data-i18n="rntn.unit">Time unit</span>
+          <select id="rntn-tunit" style="width:96px">
+            <option value="min" data-i18n="rntn.unit.min">min</option>
+            <option value="s" data-i18n="rntn.unit.s">s</option>
+            <option value="h" data-i18n="rntn.unit.h">h</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="ctl-group">
+        <div class="ctl-label" data-i18n="rntn.conditions">Counting conditions</div>
+        <div class="grid2">
+          <label class="mini"><span data-i18n="rntn.sampling">Sampling time (min)</span><input id="rntn-sampling" type="number" min="0" step="5" value="60"></label>
+          <label class="mini"><span data-i18n="rntn.delay">Delay (min)</span><input id="rntn-delay" type="number" min="0" step="1" value="10"></label>
+        </div>
+        <div class="grid2">
+          <label class="mini"><span data-i18n="rntn.bg">Background (cpm)</span><input id="rntn-bg" type="number" min="0" step="0.1" value="0"></label>
+          <label class="mini"><span data-i18n="rntn.flow">Flow (L/min)</span><input id="rntn-flow" type="number" min="0" step="1" placeholder="—"></label>
+        </div>
+        <div class="grid2">
+          <label class="mini"><span data-i18n="rntn.eff">Efficiency</span><input id="rntn-eff" type="number" min="0.01" max="1" step="0.01" value="1"></label>
+        </div>
+        <div class="toggle-row" style="margin-top:10px">
+          <button class="toggle" id="rntn-tg-fitbg"><span data-i18n="rntn.bg.fit">Fit background</span><span class="knob"></span></button>
+          <button class="toggle" id="rntn-tg-eq"><span data-i18n="rntn.equilibrium">Equilibrium at end</span><span class="knob"></span></button>
+        </div>
+        <p class="hint" data-i18n="rntn.bg.hint">Enter the blank-filter count rate. Fitting it only pays off for long measurements: over 1–3 h it is collinear with the 10.6 h Pb-212 component.</p>
+      </div>
+
+      <div class="ctl-group">
+        <button class="btn run-btn" id="rntn-run" data-i18n="rntn.run">Analyse</button>
+        <button class="btn run-btn" id="rntn-export" disabled data-i18n="rntn.export">Excel</button>
+      </div>
+    </aside>
+
+    <div class="rntn-main">
+      <div class="panel chart-card">
+        <div class="chart-head">
+          <div>
+            <h2 data-i18n="rntn.chart.title">Filter alpha decay</h2>
+            <p id="rntn-sub" data-i18n="rntn.chart.sub">Measured and fitted count rate</p>
+          </div>
+          <div class="chart-head-right">
+            <div class="badge" id="rntn-badge">—</div>
+          </div>
+        </div>
+        <div id="plot-rntn" class="plot"></div>
+      </div>
+      <div class="panel rntn-results" id="rntn-results">
+        <div class="rntn-empty" data-i18n="rntn.empty">Load a decay curve and press Analyse.</div>
       </div>
     </div>
   </section>

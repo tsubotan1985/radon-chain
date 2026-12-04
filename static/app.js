@@ -1540,7 +1540,10 @@ function renderRntn() {
     legend: { orientation: 'h', x: 0, y: 1.14, font: { size: 10 }, bgcolor: 'rgba(0,0,0,0)' },
     xaxis: {
       title: { text: t('axis.minutes'), font: { size: 11, color: c.axisTitle }, standoff: 8 },
-      gridcolor: c.grid, zeroline: false, rangemode: 'tozero',
+      gridcolor: c.grid, zeroline: false,
+      // An explicit range: after a locale switch Plotly re-autoscaled a linear
+      // axis of 120 points to [0, 6], so autoranging is not trusted here.
+      range: [0, Math.max(Number(cur.t_min[cur.t_min.length - 1]) * 1.04, 1)],
       tickfont: { size: 10, color: c.tick }, ticks: 'outside', tickcolor: c.tickLine, ticklen: 4,
     },
     yaxis: {

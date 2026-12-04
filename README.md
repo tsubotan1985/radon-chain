@@ -61,6 +61,8 @@ Air is drawn through a dust filter; radon and thoron progeny are collected while
 
 **Output** — Tn/Rn activity ratio with a 95% interval, the Rn share, both deposition rates D, the alpha rate at the start of counting, optional airborne concentrations (`C = 60000 × D / Q` for Q in L/min) and R². The workbook holds four sheets (summary, fit with a scatter chart, input, method).
 
+**Sample data** — `docs/samples/` holds two synthetic data sets with known ratios (0.50 and 2.50) and the conditions to enter; see the README there.
+
 **Caveats shown in the app** — a free background is almost collinear with the 10.6 h Pb-212 component over 1-3 h windows, so enter a measured background; a span shorter than an hour, a low count rate, or a strong correlation between the two components raise warnings instead of silently producing a number.
 
 ## Internationalisation

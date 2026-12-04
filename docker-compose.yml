@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: radon-chain:1.1.0
+    image: radon-chain:1.2.0
     container_name: radon-chain
     ports:
       - "8096:8096"

@@ -78,6 +78,9 @@ def test_dynamic_key_families_resolve(catalogues):
         "det": ["si", "nai", "none", "custom", "hpge.alpha", "hpge.gamma"],
         "unit": ["year", "day", "hour", "minute", "second"],
         "tail": ["distance_mm", "radius_mm", "layer_thickness_um", "lambda_um", "density_gcc", "thickness_um"],
+        "rntn.warn": ["low_count_rate", "short_span", "high_correlation", "wide_ratio_ci",
+                      "negative_clipped", "not_detected", "background_fitted", "poor_fit",
+                      "background_large"],
     }
     for prefix, suffixes in dynamic.items():
         for suffix in suffixes:

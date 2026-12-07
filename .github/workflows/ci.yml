@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    name: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      # tests/test_regression.py はサーバー起動が前提のスクリプトなので、
+      # pytest からは拾われない（別ジョブでコンテナ内実行する）
+      - name: Unit tests (i18n / Rn-Tn fit)
+        run: pytest tests -q
+
+  regression:
+    name: docker regression (66 checks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t radon-chain:ci .
+
+      - name: Start container
+        run: docker run -d --name rc -p 8096:8096 radon-chain:ci
+
+      - name: Wait for /api/health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8096/api/health > /dev/null; then
+              echo "healthy after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "health check timed out"
+          docker logs rc
+          exit 1
+
+      - name: Physics regression inside the container
+        run: docker exec rc python tests/test_regression.py
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs rc
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f rc || true

@@ -1,5 +1,7 @@
 # RadonChain
 
+[![CI](https://github.com/tsubotan1985/radon-chain/actions/workflows/ci.yml/badge.svg)](https://github.com/tsubotan1985/radon-chain/actions/workflows/ci.yml)
+
 A decay-chain viewer for the radon, thoron and actinon series: time evolution of activities, energy spectra, and decay schemes — in one offline web app.
 
 **Languages:** English (default) and Japanese, switchable from the header (EN / 日本語).
@@ -89,6 +91,8 @@ python -m pytest tests -q
 docker exec <container> python tests/test_regression.py     # 66 checks, exit 0 = all pass
 ```
 
+CI runs both on every push: `pytest tests` (i18n + Rn/Tn fit) and a Docker job that builds the image, waits for `/api/health`, and executes the 66-check regression inside the container.
+
 ## Layout
 
 ```
@@ -100,3 +104,9 @@ static/           index.html, app.js, i18n.js, i18n/*.json
 data/nuclides.json  nuclear data (single source of truth)
 tests/            physics regression + i18n consistency
 ```
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
+
+Nuclear data in `data/nuclides.json` is taken from ENSDF / NNDC evaluated data (see the file for the exact source and retrieval date). Plotly.js is bundled from the installed `plotly` package at build time and remains under its own MIT license.
